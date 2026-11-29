@@ -30,6 +30,14 @@ Start with typing while [physical microphone and hotkey verification](https://gi
 
 Speech recognition, local voices, conversation storage, and meeting-note synthesis can run on the Mac. With an external planner enabled, requests can include your prompt and permitted screen captures. An amber indicator marks off-device planning, and the local audit log records the request. External planners and integrations use their own accounts, limits, and pricing.
 
+## Runtime architecture
+
+- Typed chat and the AVAudioEngine transcription path enter the same dispatcher. A generation-based `PaceTurnLease` guards late work from cancelled turns.
+- ScreenCaptureKit frames, Vision OCR, and Accessibility elements provide screen evidence. Structured `payload.calls` decode into typed actions that execute in source order after the applicable checks.
+- JavaScript Powers run in an XPC worker that returns a bounded list of typed requests. Retained coding sessions use a separate Codex JSON-RPC transport with workspace-scoped approval.
+
+[Source and test traces for 0.3.21](docs/knowledge/learnings/runtime-traces.md)
+
 ## Build and test
 
 Open the Xcode project on macOS, select the `leanring-buddy` scheme, and run it from Xcode. The repository provides isolated tests and a latency report for your own sessions.

@@ -19,6 +19,8 @@ for release availability and project history.
 
 How Pace is built and why.
 
+- [Pace runtime traces](knowledge/learnings/runtime-traces.md) — release-pinned
+  call paths, wire formats, concurrency invariants, and Swift test suites.
 - [`architecture/how-it-works.md`](architecture/how-it-works.md) — learning-tier
   end-to-end walkthrough of one interaction (wake word → capture → retrieval /
   memory → plan → response) with a flow diagram. Start here if you're new to the
