@@ -263,10 +263,12 @@ struct PacePrivacyDashboardView: View {
                 "Count completed turns on this Mac",
                 isOn: Binding(get: { completedTurns.isEnabled }, set: completedTurns.setEnabled)
             )
-            Text("Pace counts replies with screen context and confirmed actions such as opening an app, editing text or saving a reminder. Daily totals stay on this Mac. Turning this off clears them.")
-                .font(DS.Typography.callout)
-                .foregroundStyle(DS.Colors.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(
+                "Pace counts replies with screen context and confirmed actions. Daily totals stay on this Mac. Turning this off clears them."
+            )
+            .font(DS.Typography.callout)
+            .foregroundStyle(DS.Colors.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
             if completedTurns.isEnabled {
                 Text("\(completedTurns.weeklyCount) completed in the last 7 days")
                     .font(DS.Typography.callout)

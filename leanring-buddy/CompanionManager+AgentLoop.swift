@@ -1230,7 +1230,8 @@ extension CompanionManager {
                             fastActionParseResult.executionPlan, screenCaptures: [])
                     }
                     guard isActiveTurn(turnLease) else { return }
-                    confirmedSingleAction = fastActionParseResult.executionPlan.flattenedActions.count == 1
+                    confirmedSingleAction =
+                        fastActionParseResult.executionPlan.flattenedActions.count == 1
                         && toolObservations.count == 1 && toolObservations.first?.confirmedAction == true
                     fastPathDispatchSummaryForDebug =
                         toolObservations.isEmpty
@@ -2723,7 +2724,8 @@ extension CompanionManager {
                         let imagesForPlanner: [(data: Data, label: String)] =
                             plannerClientForThisTurn.supportsImageInput && useLocalVLMForScreenContext
                             ? labeledImages : []
-                        usedScreenEvidenceForAnswer = !imagesForPlanner.isEmpty
+                        usedScreenEvidenceForAnswer =
+                            !imagesForPlanner.isEmpty
                             || (!screenCaptures.isEmpty && screenContextPrompt != currentTurnUserPrompt)
 
                         guard validateScreenSuggestionRequestForPlanner(screenSuggestionContext, turnLease: turnLease)
@@ -3353,11 +3355,13 @@ extension CompanionManager {
                         || (plannerClientForThisTurn.usesStructuredActionOutput && !needsInspectionAnswer)
                     if exitLoop {
                         plannerLoopFinished = true
-                        let answeredFromScreen = intentPrediction.intent == .screenDescription
+                        let answeredFromScreen =
+                            intentPrediction.intent == .screenDescription
                             && usedScreenEvidenceForAnswer
                             && actionParseResult.actions.isEmpty
                             && !spokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        let confirmedSingleAction = isFirstStep
+                        let confirmedSingleAction =
+                            isFirstStep
                             && actionParseResult.executionPlan.flattenedActions.count == 1
                             && toolObservations.count == 1 && toolObservations.first?.confirmedAction == true
                         completedCoreTurn = answeredFromScreen || confirmedSingleAction

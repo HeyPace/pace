@@ -1,6 +1,7 @@
 import Foundation
-@testable import Pace
 import Testing
+
+@testable import Pace
 
 @MainActor
 struct PaceCompletedTurnCounterTests {

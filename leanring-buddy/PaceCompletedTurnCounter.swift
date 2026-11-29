@@ -39,7 +39,7 @@ final class PaceCompletedTurnCounter: ObservableObject {
     func countInLastWeek(now: Date = Date()) -> Int {
         let today = dayNumber(for: now)
         let counts = storedCounts
-        return (today - 6 ... today).reduce(0) { total, day in
+        return (today - 6...today).reduce(0) { total, day in
             total + (counts[String(day)] ?? 0)
         }
     }
