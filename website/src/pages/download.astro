@@ -40,6 +40,7 @@ const releasesPageURL = releaseInfo.releasesPageURL;
             <div class="flex flex-col sm:flex-row items-start sm:items-center gap-6 sm:gap-8">
               <a
                 href={latest.downloadURL}
+                data-pace-release-download
                 class="pace-cta-primary text-lg whitespace-nowrap"
                 download
               >
@@ -92,6 +93,7 @@ const releasesPageURL = releaseInfo.releasesPageURL;
                   </span>
                   <a
                     href={r.downloadURL}
+                    data-pace-release-download
                     class="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-accent)] transition-colors"
                     download
                     aria-label={`Download Pace ${r.version}`}

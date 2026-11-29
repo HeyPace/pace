@@ -84,7 +84,7 @@
       "label": "explore the new powers",
       "href": "#automation"
     },
-    "note": "Public preview 0.3.20 · macOS 26+ · Apple Silicon. Start by typing a question.",
+    "note": "Public preview 0.3.21 · macOS 26+ · Apple Silicon. Start by typing a question.",
     "window": {
       "title": "Pace · Command Center",
       "src": "/images/command-center.webp",
@@ -101,7 +101,7 @@
       "blocks": [
         {
           "type": "statement",
-          "eyebrow": "in the public preview · 0.3.20",
+          "eyebrow": "in the public preview",
           "title": "from a question *to an action.*",
           "lede": "Open Pace over the app you’re using. Start with a question you can check against the screen, then give it a task.",
           "points": [
@@ -232,7 +232,7 @@
           "items": [
             {
               "q": "Which build should I try?",
-              "a": "Download 0.3.20 for Apple Silicon on macOS 26 or later. Type a question about your screen to start. Voice and hotkey accuracy were outside that release’s hardware checks. Right Option, interactive figures, and Add a Power are in the 0.3.21 development build."
+              "a": "Download Pace for Apple Silicon on macOS 26 or later. Type a question about your screen to start. Physical microphone and hotkey acceptance is still pending. Right Option, interactive figures, and Add a Power are in the 0.3.21 development build."
             },
             {
               "q": "What is a Power?",
