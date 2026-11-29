@@ -132,7 +132,7 @@
           "points": [
             {
               "title": "Teach with a diagram",
-              "body": "Ask “Show me how an airplane works.” Rotate the model, select a part, and play a narrated walkthrough. Closing the diagram stops its narration."
+              "body": "Ask “Show me a rotatable 3D airplane.” Rotate the model, select a part, and play a narrated walkthrough. Closing the diagram stops its narration."
             },
             {
               "title": "Add a Power",

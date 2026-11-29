@@ -14,10 +14,10 @@ hotkey verification is [tracked separately](https://github.com/HeyPace/pace/issu
 | --- | --- |
 | “What does this message mean?” | Enable **Read My Screen** for the current view. Screen Recording permission allows capture. |
 | “Point to the export button.” | Pace can point at a visible target. App control also needs actions enabled, Accessibility permission, and approval where required. |
-| “Show me a rotatable 3D airplane and explain its parts.” | Rotate the figure, select a part, or play a guided lesson with a supported local voice. Close the diagram to stop its narration. |
+| “Show me a rotatable 3D airplane.” | Rotate the figure, select a part, or play a guided lesson with a supported local voice. Close the diagram to stop its narration. |
 | “Show my to-do list.” | Grant Reminders access to list and manage tasks in Apple Reminders. |
-| “Add a Power that plays a greeting and says thank you.” | Save a reusable behavior and find it under **Powers** in the chat header. Pace offers a confirmation when an unclear spoken name has a plausible match. |
-| “Resume my coding session.” | Return to a retained Codex session in its workspace. Set up Codex first. |
+| “Add a Power called Greeting that plays thank-you-dance for four seconds and says thank you.” | Save a reusable behavior and find it under **Powers** in the chat header. Pace offers a confirmation when an unclear spoken name has a plausible match. |
+| “Resume my coding session and summarize the README.” | Give a retained Codex thread a new task in its workspace. Start or resume requires Codex consent and action approval. |
 | “Start meeting mode.” | Enable meeting automation and grant capture permissions for the tracks you want. Transcription and note synthesis run on the Mac. |
 
 The sections below cover opt-in capabilities and source-level behavior that can

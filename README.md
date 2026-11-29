@@ -16,11 +16,11 @@ Pace can open apps and Chrome profiles, use Peekaboo for desktop actions and Pla
 
 | Try saying or typing | What happens |
 | --- | --- |
-| “Show me a rotatable airplane and explain its parts.” | A labeled figure appears over the desktop. Drag to rotate it, select a part, or play a narrated lesson. Closing the figure stops its narration. |
+| “Show me a rotatable 3D airplane.” | A labeled figure appears over the desktop. Drag to rotate it, select a part, or play a narrated lesson. Closing the figure stops its narration. |
 | “Scroll down.” | Pace can scroll locally when the pointer is over the active window. A request naming a specific pane uses screen context. |
 | “Show my to-do list.” | Pace requests Apple Reminders access and can list, create, reschedule, complete, or remove tasks. |
-| “Add a Power that plays a greeting and says thank you.” | Describe the behavior, save it, and run it by name. Custom Powers can present local media, drawings, or interactive cards. You can update, disable, or remove them later. |
-| “Resume my coding session.” | Continue a retained coding task in its workspace. Pace can report progress or cancel a session. |
+| “Add a Power called Greeting that plays thank-you-dance for four seconds and says thank you.” | Save the behavior and run it by name. Custom Powers can present local media, drawings, or interactive cards. You can update, disable, or remove them later. |
+| “Resume my coding session and summarize the README.” | Give a retained Codex thread a new task in its workspace. Pace can report progress or cancel a session. |
 
 Hold **Right Option** to speak after granting Microphone access, or type in the notch. Both inputs share one chat. You can reply in a thread, queue a request, stop the current turn, and browse actions under **Powers** in the chat header. Pace asks you to confirm a suggested match when a spoken Power name is unclear.
 
