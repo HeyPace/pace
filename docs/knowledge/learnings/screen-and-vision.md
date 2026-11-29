@@ -80,6 +80,21 @@ click-recovery loop for when a guess misses. Foundational frameworks
 - Where: `PaceTagParsers.swift` — `PaceTagParsers.transcriptIsLikelyScreenReferential(_:)`.
 - Source: internal — no external spec.
 
+## Interactive teaching diagrams
+
+Pace can build a lesson from a native template or accept a validated diagram
+document from the selected planner. The document describes labels, selectable
+parts, geometry, and optional lesson steps. The native renderer turns those
+values into an overlay. A self-contained diagram request can skip screen
+capture. Referring to the current page or app requires **Read My Screen**.
+
+Open `PaceTeachingTemplateCatalog.lessonDocument` and
+`PaceDiagramDocument.parse` under `Powers/Teaching/`, then follow
+`PaceDiagramOverlayController` through selection, lesson playback, and
+dismissal. Try selecting a part during narration and then closing the overlay.
+The controller owns the lesson's playback state and cancels its speech on
+dismissal.
+
 ---
 
 See also [`README.md`](README.md) for the full learning-roadmap index.

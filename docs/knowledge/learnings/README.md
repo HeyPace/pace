@@ -1,8 +1,19 @@
 # Pace learning roadmap
 
-A map of every novel framework, algorithm, API, and non-obvious engineering
-pattern in Pace — the on-device macOS voice+action assistant. Read this to
-onboard onto *what's genuinely new here*, not the SwiftUI boilerplate.
+Trace a Pace feature from something you can try in the app to the code that
+implements it. Use the [capability guide](../../product/capabilities.md) for
+release availability, setup, and example prompts.
+
+## Start with a real turn
+
+| Try this | Follow it in the code |
+| --- | --- |
+| Type “What does this message mean?” with **Read My Screen** enabled, then turn screen reading off and ask a self-contained question. | [One turn end to end](../../architecture/how-it-works.md) and [screen context](screen-and-vision.md) show where the request picks up local context and where planner choice matters. |
+| With Microphone access, hold **Right Option**, release to send, and compare the transcript to what you said. | [Audio pipeline](audio-pipeline.md) follows the key event, capture, and voice output. [Physical release verification](https://github.com/HeyPace/pace/issues/259) is still open. |
+| Ask for a rotatable airplane, select a part, start its lesson, and close the diagram. | [Interactive teaching diagrams](screen-and-vision.md#interactive-teaching-diagrams) follows validation, native rendering, and narration cancellation. |
+| Save a greeting Power, find it in chat, and run it by name. | [Skills and automation](skills-and-automation.md) explains how the catalog resolves a name and how different Power formats reach the action executor. |
+| Resume a Codex coding session in a disposable workspace. | [Retained coding sessions](actions-and-accessibility.md#retained-coding-sessions) follows workspace identity, process ownership, and resume. |
+| Record a short meeting with your own test audio, then compare the notes against the transcript. | [Audio pipeline](audio-pipeline.md) covers the two tracks, speech boundaries, and recovery. [Meeting note profiles](skills-and-automation.md#meeting-note-profiles) explains how sections are selected. |
 
 ## How to read this
 

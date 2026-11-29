@@ -11,8 +11,9 @@ truth. [Blume](https://github.com/HeyPace/pace/blob/main/blume.config.ts) render
 presentation layer, not the truth.
 
 Agent instructions live in the [repository AGENTS.md](https://github.com/HeyPace/pace/blob/main/AGENTS.md) (concise bootloader).
-Current state lives in the [repository STATUS.md](https://github.com/HeyPace/pace/blob/main/STATUS.md) (lean) and
-[PROJECT_STATUS.md](https://github.com/HeyPace/pace/blob/main/PROJECT_STATUS.md) (full history).
+Start with [what you can do in the public preview](product/capabilities.md).
+See [PROJECT_STATUS.md](https://github.com/HeyPace/pace/blob/main/PROJECT_STATUS.md)
+for release availability and project history.
 
 ## Architecture
 
@@ -68,7 +69,6 @@ What Pace does and where it's going.
 - [`product/pace-wake-word-classifier.md`](product/pace-wake-word-classifier.md) —
   the bundled Core ML wake model's runtime contract.
 - [Brand assets](product/brand/README.md) — mascot SVGs and brand assets.
-- [Product capabilities](product/capabilities.md) — product direction and surface inventory.
 
 ## Development
 
@@ -96,18 +96,15 @@ Releasing and running Pace.
   - [`voice-mail-latency-demo.md`](operations/runbooks/voice-mail-latency-demo.md) —
     reproducible `<700 ms` voice→Mail TTFSW measurement runbook.
 - [Release notes](https://github.com/HeyPace/pace/tree/main/docs/operations/release-notes) — per-release notes.
+  - [Pace 0.3.21 public preview](release-notes/0.3.21.md)
   - [`0.3.20.md`](https://github.com/HeyPace/pace/blob/main/docs/operations/release-notes/0.3.20.md)
 
 ## Knowledge
 
 Durable learnings and competitive context.
 
-- [Learning roadmap](knowledge/learnings/README.md) — the learning roadmap: every
-  novel framework, algorithm, API, and non-obvious pattern in Pace, grouped by
-  theme. Start at [`knowledge/learnings/README.md`](knowledge/learnings/README.md).
-  Covers: foundational frameworks, memory & retrieval, screen & vision, actions
-  & accessibility, audio pipeline, planning & latency, skills & automation,
-  proactive surfaces, infra & patterns.
+- [Learning roadmap](knowledge/learnings/README.md) — run a small task, then
+  trace the code behind voice, Powers, diagrams, coding sessions, and meeting notes.
 - [Competitive snapshots](knowledge/competitive/steal-catalog.md) — competitive snapshots
   and the steal-catalog (ideas to adopt, with the constraint "runs local").
   - [`steal-catalog.md`](knowledge/competitive/steal-catalog.md)
@@ -123,8 +120,6 @@ Durable learnings and competitive context.
 
 The active cycle: objective, plans, and recommendation context.
 
-- [STATUS.md](https://github.com/HeyPace/pace/blob/main/STATUS.md) — lean current-state view (objective, active
-  work, blockers, open questions, next steps).
 - [PROJECT_STATUS.md](https://github.com/HeyPace/pace/blob/main/PROJECT_STATUS.md) — the full durable status
   record (timeline, shipped features, deferred/blocked, dependencies).
 - [`current/PROJECT_RECOMMENDATION_CONTEXT.md`](current/PROJECT_RECOMMENDATION_CONTEXT.md) —

@@ -1,5 +1,28 @@
 # What Pace Can Do
 
+## Start with the public preview
+
+[Pace 0.3.21](https://github.com/HeyPace/pace/releases/tag/v0.3.21) is available
+for Apple Silicon Macs on macOS 26 or later. Open Pace from the menu bar and
+type into the notch. Grant Microphone access to hold **Right Option** and
+speak. Both inputs appear in the same chat. Reply to a message to start a
+thread, use the composer to queue or stop a request, and open **Usage** from
+the chat options to review latency and failures. Physical microphone and
+hotkey verification is [tracked separately](https://github.com/HeyPace/pace/issues/259).
+
+| Try asking | Setup and result |
+| --- | --- |
+| “What does this message mean?” | Enable **Read My Screen** for the current view. Screen Recording permission allows capture. |
+| “Point to the export button.” | Pace can point at a visible target. App control also needs actions enabled, Accessibility permission, and approval where required. |
+| “Show me a rotatable 3D airplane.” | Rotate the figure, select a part, or play a guided lesson with a supported local voice. Close the diagram to stop its narration. |
+| “Show my to-do list.” | Grant Reminders access to list and manage tasks in Apple Reminders. |
+| “Add a Power called Greeting that plays thank-you-dance for four seconds and says thank you.” | Save a reusable behavior and find it under **Powers** in the chat header. Pace offers a confirmation when an unclear spoken name has a plausible match. |
+| “Resume my coding session and summarize the README.” | Give a retained Codex thread a new task in its workspace. Start or resume requires Codex consent and action approval. |
+| “Start meeting mode.” | Enable meeting automation and grant capture permissions for the tracks you want. Transcription and note synthesis run on the Mac. |
+
+The sections below cover opt-in capabilities and source-level behavior that can
+depend on your enabled models, tools, or permissions.
+
 Pace's abilities split into two layers: **tools** (discrete actions it executes)
 and **capability classes** (whole behaviors that aren't single tools). The tools
 are the canonical, drift-checked list; the classes are the surrounding system.
@@ -10,9 +33,8 @@ I ask it" reference.
 ## Tools (the action catalog)
 
 The local tools live in `PaceToolRegistry.localTools` and are surfaced,
-auto-generated, in **Command Center → Use Pace → Automations** (every tool has a name, an
-example utterance, and a risk badge). Startup validation refuses to launch if
-any tool lacks an example utterance, so the Skills tab can never go stale.
+in the **Powers** catalog. Built-in actions, saved Powers, installed workflows,
+and configured connections are searchable in the chat header.
 
 Grouped:
 
@@ -48,8 +70,9 @@ cinematic travel has a Reduce Motion alternative, and the introduction can be
 replayed from the Command Center without clearing permissions or data.
 
 **Understanding the screen** — describe what's on screen, answer questions about
-it, point the cursor at / click a named element. Backed by the local VLM +
-OCR + AX tree (`PaceScreenContextService`).
+it, or point to a named element. With Read My Screen enabled, Pace can gather a
+screenshot, OCR, and Accessibility context. A configured local VLM or a
+consented external planner can help interpret the view.
 
 **Interactive visual explanations** — ask “show a rotatable 3D airplane and
 explain its parts” for a detailed native conceptual aircraft directly over the
@@ -161,7 +184,10 @@ General → Automation:
   of failed commands (`PaceDynamicToolRegistry`).
 - *Background agents* — persistent read-only summaries, drafts, and cited research. Tasks exposes results, cancellation, and retry from the beginning after interruption. Text or voice: "in the background, draft a reply to..." (`PaceBackgroundAgentRunner`).
 
-**Powers** — Settings → Powers shows built-in capabilities, saved programs, taught powers, and bundled workflows. Connections are listed separately under Settings → Connected apps & tools. For the full catalog of built-in powers, saved powers, and installed workflows, say “list powers”. Say “list powers”, “show power Thank You”, “create a
+**Powers** — Settings → Powers manages the same saved inventory as chat.
+Connections also have their own Settings page under **Connected apps & tools**.
+In chat, **Test connection** shows the tools a configured connection advertises,
+and **Use in chat** prepares an editable request. Say “list powers”, “show power Thank You”, “create a
 power called Thank You that presents thank-you-dance for four seconds and says
 thank you”, “update power Thank You: say welcome”, “disable power Thank You”,
 “enable power Thank You”, “run power Thank You”, or “remove power Thank You”.
@@ -208,10 +234,10 @@ selected, consented planner authoring ladder: fixed typed calls first, a bounded
 Program for simple weekday/hour/frontmost-app branches or literal repetition
 second, and a planner-grounded skill when the workflow needs live contextual
 interpretation. Every program branch validates before persistence; runs flatten
-into the typed action pipeline without invoking a model. Raw Lua, JavaScript,
-shell, network, arbitrary file, and direct Accessibility authority are not
-available. User typed definitions and programs live in separate Application
-Support directories. The 19 bundled
+into the typed action pipeline without invoking a model. JavaScript-backed
+Powers use a separate bounded runtime that emits validated action descriptions.
+Both routes use Pace’s typed tool and approval pipeline. User typed definitions
+and programs live in separate Application Support directories. The bundled
 entries span Notes templates, Calendar reads, timers, Finder folders,
 current-window layouts, bounded media control, weekly review, and end-of-day
 reset. Recorded flows, skills, Shortcuts, cron, and background agents keep their

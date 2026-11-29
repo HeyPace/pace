@@ -3,29 +3,29 @@
 Pace automates repeated work through distinct execution modes. **Typed local
 automations** compile fixed tool calls; **Pace Programs** add bounded local
 branching and repetition; **recorded flows** replay literal demonstrations;
-**skills** ask the local planner to re-ground natural-language steps; and
+**skills** ask the selected planner to re-ground natural-language steps; and
 **Shortcuts** execute opaque workflows owned by macOS. The unified read-only
 catalog labels those modes instead of flattening them into one claim.
 
 ## Deterministic local automation providers
 - What: Bundled manifests under `Resources/automations/` name canonical Pace tools and bounded JSON arguments. `PaceAutomationCompiler` serializes those calls into the existing parser dialect and refuses partial parses, so execution reuses normal preflight, approval, executor, observation, and audit behavior without invoking a planner.
-- Catalog: `PaceAutomationCatalog` discovers typed manifests, Pace Programs, saved flows, skills, and installed Shortcuts without persisting a duplicate index. “List my automations” labels each entry as deterministic local, deterministic program, deterministic replay, local-planner grounded, or externally opaque. “Run automation &lt;name&gt;” remains an exact normalized management command; ordinary text can use an exact authored alias or a paraphrase through local semantic embeddings. Token overlap never authorizes execution. Close semantic candidates can use the on-device `PaceAutomationIntentResolver`, which may select only from the embedding shortlist, decline, or ask the user to clarify.
+- Catalog: `PaceAutomationCatalog` discovers typed manifests, Pace Programs, saved flows, skills, and installed Shortcuts. “List my automations” shows execution modes. “Run automation &lt;name&gt;” resolves an exact name. Ordinary requests can execute a unique exact authored alias.
 - Shortcuts: `PaceShortcutsAutomationProvider` queries `/usr/bin/shortcuts`, caches only successful catalogs for five minutes, and supports explicit source-specific list/run commands.
 - Privacy: Catalog names and listing responses are not added to planner prompts or conversation memory. Only running a planner-grounded skill enters that skill's existing execution path.
 - Where: `PaceAutomationDefinition.swift`, `PaceAutomationCatalog.swift`, `PaceAutomationIntentResolver.swift`, `PaceShortcutsAutomationProvider.swift`, and pre-planner dispatch in `CompanionManager+AgentLoop.swift`.
 
-## Natural-language selection
-- What: `PaceAutomationNaturalLanguageMatcher` checks normalized authored aliases first, then uses cosine similarity from the local Nomic/Apple embedding chain. A clear winner dispatches directly; a bounded near-threshold shortlist can go to the on-device resolver. Token overlap has no execution authority.
-- Why here: Embeddings retrieve paraphrases but are not authority. Weak scores, close Calendar/read-vs-mutate candidates, catalog failures, and embedding failures preserve the existing planner path instead of guessing an automation.
-- Latency: Exact triggers make no embedding call. Semantic routing uses the bundled MLX Nomic embedder when enabled or gives LM Studio's Nomic endpoint 750 ms before the always-local Apple NaturalLanguage fallback.
-- Text seam: Typed chat, `pace://chat`, and finalized speech transcripts all call `sendTranscriptToPlannerWithScreenshotAsync`, so pure word fixtures cover routing before microphone E2E.
+## Resolving a Power name
+
+- What: The chat catalog and voice recovery both resolve a selection against the current inventory before dispatch. An unclear spoken run request can suggest a close Power name and wait for confirmation. Cancellation, expiry, or a changed saved definition can prevent dispatch.
+- Why here: The name retrieved from a transcript is evidence about intent. Only an exact authorized match or the user's confirmed selection can run the saved operation. Ordinary paraphrases without an exact authored alias continue through the selected planner.
+- Where: `PaceChatPowerCatalog.swift`, `PaceSpokenPowerRecovery.swift`, `CompanionManager+SpokenPowerRecovery.swift`, and `PaceManagedPowerStore.swift`. `PaceAutomationNaturalLanguageMatcher` labels exact and similarity-based evidence separately.
 
 ## Natural-language creation
-- What: “create an automation …” and “teach a skill …” use the same least-powerful-complete ladder. A privacy-pinned local text planner first proposes fixed allowlisted calls, then a bounded Pace Program, then a planner-grounded skill. Each structured result is untrusted until its representation-specific validator accepts it.
+- What: “create an automation …” and “teach a skill …” use the same least-powerful-complete ladder. The selected, consented planner first proposes fixed allowlisted calls, then a bounded Pace Program, then a planner-grounded skill. Each structured result is untrusted until its representation-specific validator accepts it.
 - Pace Programs: The version-1 graph supports typed action steps, weekday/hour/frontmost-app conditions over one pre-run snapshot, and literal repetition. It requires real conditional/repeat logic, validates every inactive branch, and caps depth at 4, source nodes at 50, repeats at 10, and worst-case action steps at 50. It compiles into the existing typed executor and never calls a model during a run.
-- Authority boundary: A program document cannot add tools or execute Lua, JavaScript, shell, imports, network access, arbitrary files, or direct Accessibility APIs. General source syntax would need to compile entirely into the same inert graph before installation.
+- Authority boundary: A version-1 program is an inert graph of typed action requests. The separate JavaScript Power path runs in an isolated XPC worker with time and output limits. The host validates its returned actions and media references before they enter the usual approval and execution pipeline. See `PaceJavaScriptPowerRuntime.swift` and `CompanionManager+Powers.swift`.
 - Storage: User typed definitions live under `~/Library/Application Support/Pace/automations/`; programs live under `~/Library/Application Support/Pace/programs/`; prose skills remain separate. Atomic writes refuse cross-catalog normalized-name and identifier collisions, and invalid files are skipped independently.
-- Where: `PaceProgrammableSkill.swift` owns the program model, strict decoder, validator, context evaluator, compiler, store, and authoring contract. `CompanionManager+AgentLoop.swift` owns the privacy-pinned authoring calls; `CompanionManager+LocalMemoryCommands.swift` owns discovery and model-free dispatch.
+- Where: `PaceProgrammableSkill.swift` owns the program model, strict decoder, validator, context evaluator, compiler, store, and authoring contract. `CompanionManager+AgentLoop.swift` owns the shared authoring calls; `CompanionManager+LocalMemoryCommands.swift` owns discovery and model-free dispatch.
 
 ## Teachable skills (`.skill.md`)
 - What: A skill is a numbered step list stored as a `.skill.md` file (YAML frontmatter + `## Steps` body) that the planner **re-grounds every run** rather than replaying recorded UI actions.
@@ -88,11 +88,11 @@ catalog labels those modes instead of flattening them into one claim.
 - Where: `PaceCronScheduler.swift` — `PaceCronScheduler` (`@MainActor` `ObservableObject`, `.shared`), `PaceCronTask`; voice grammar in `PaceAutomationCommandParser.swift` — `PaceCronCommandParser`/`PaceCronCommand`.
 - Source: internal — no external spec.
 
-## Consent-gated background automation (cron brain decision)
-- What: A pure decision function that decides whether a scheduled/cron task fires through an off-device Codex brain or falls back to the user's normal local planner — gated on the SAME direct-spawn consent + 24-hour soak the interactive `.cliDirect` tier requires, never a lower bar just because no one is watching.
-- Why here: A cron fire is unattended — the user isn't present to notice or object in the moment — so it must never silently escalate to a privilege (off-device CLI spawn) the user only granted for foreground use. If consent+soak aren't both satisfied, the task quietly runs on the local planner instead of failing or auto-escalating.
-- Where: `BuddyPlannerClient.swift` — `BuddyPlannerClientFactory.cronTaskBrainDecision(hasAcceptedDirectSpawnConsent:canRunDirectSpawnTurn:)` returns `.useCodexDirectSpawn` or `.useDefaultPlanner(reason:)`, sharing the same `cliDirectDispatchDecision` gate the interactive `.cliDirect` tier uses (see [`planning-and-latency.md`](planning-and-latency.md) → `.cliDirect` general brain). Called from `CompanionManager+Lifecycle.swift`'s `PaceCronScheduler.shared.executeTaskCallback`, which passes `PaceCloudBridgeConsent.hasAcceptedDirectSpawnConsent()` and `.canRunDirectSpawnTurn(now:)`; on `.useCodexDirectSpawn` the amber off-device indicator is forced on and a fresh `PaceLocalCLIPlannerClient(upstream: .codex)` runs the task, otherwise the existing `self.plannerClient` (the user's pinned tier) runs it.
-- Source: internal — no external spec.
+## Consent-gated background automation
+
+- What: Scheduled direct-CLI routing checks opt-in consent and waits 24 hours after the first direct-spawn use. Interactive foreground use can start on consent. If the scheduled CLI gate is unmet, the callback uses the pinned planner with the scheduler's background constraints.
+- Why here: A scheduled task runs unattended. It rechecks the provider boundary when it fires.
+- Where: `PaceCloudBridgeConsent.canRunScheduledDirectSpawnTurn`, `BuddyPlannerClientFactory.cronTaskBrainDecision`, and the scheduler callback in `CompanionManager+Lifecycle.swift`.
 
 ## See also
 - [`README.md`](README.md)

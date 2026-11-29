@@ -71,5 +71,19 @@ agent loop that drives multi-step tasks, and the external entry points
 - Where: `PaceDeepLinkParser.swift` — `PaceDeepLinkParser.parse(_:)`, `PaceDeepLinkCommand`, `maximumChatTextCharacterCount`
 - Source: internal — no external spec
 
+## Retained coding sessions
+
+`PaceCodingSessionCoordinator` uses the Codex app-server transport to start,
+resume, observe, or cancel work in a chosen workspace. A session snapshot
+stores the workspace and the Codex thread identity. Reopening Pace can use
+that identity to reconnect to a retained thread. The coordinator keeps
+workspace ownership and approval scope with the session.
+
+Start at `CompanionManager+Coding.swift`, then read
+`Powers/Coding/PaceCodingSessionCoordinator.swift`,
+`Powers/Coding/PaceCodingAppServerTransport.swift`, and
+`Powers/Coding/PaceCodingSessionStore.swift`. Compare this path with opening
+Codex in Warp, which launches a terminal session in the requested folder.
+
 ## See also
 [`README.md`](README.md)

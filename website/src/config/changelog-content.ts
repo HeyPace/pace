@@ -6,6 +6,8 @@ export const entries = [
       "Hold Right Option to talk. Typed requests and spoken requests share one conversation history.",
       "Rotate a labeled airplane, select a part for an explanation, and close the figure to stop its narration.",
       "Create a reusable Power in plain language, manage Apple Reminders, or resume a retained coding session.",
+      "Find Powers, workflows, and configured connections in chat. Pace asks you to confirm when a spoken Power name has a likely but uncertain match.",
+      "Meeting notes can quote transcript highlights when structured notes are unavailable. Pace repairs saved meeting audio after a restart and waits for you to start recording again.",
       "The public Mac download is signed and notarized. Physical microphone and hotkey acceptance is still pending.",
     ],
   },

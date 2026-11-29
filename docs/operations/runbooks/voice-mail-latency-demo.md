@@ -24,7 +24,7 @@ publishable number behind the "fast voice → action" claim.
 
 1. Build + launch from Xcode (Cmd+R) so TCC grants persist. Wait for Mail to
    finish pre-warming (log line `📬 Pace: Mail prewarmed for drafts …`).
-2. Do **8–10** voice-to-Mail turns, e.g. hold ctrl+option and say:
+2. Do **8–10** voice-to-Mail turns. Hold Right Option and say:
    *"Draft an email to Alex saying I'll be five minutes late."*
    Vary the recipient/body so you're not measuring a cache.
 3. Aggregate the metrics from the unified log (scope the window to just your
