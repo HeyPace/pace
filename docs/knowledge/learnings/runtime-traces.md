@@ -9,6 +9,9 @@ These traces use the [0.3.21 release source](https://github.com/HeyPace/pace/tre
 Run the prompts in the [capability guide](../../product/capabilities.md), then
 follow each system from the event it accepts to the state it can change.
 
+For the process arguments, HTTP bodies, credentials, and streaming events,
+open [how Pace calls Codex and APIs](planner-transports.md).
+
 ## Typed and spoken turn ownership
 
 The chat composer calls `submitChatTranscriptFromChatSession`. Pace accepts a

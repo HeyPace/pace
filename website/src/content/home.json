@@ -174,10 +174,14 @@
         {
           "type": "cta",
           "title": "inspect *the native runtime.*",
-          "lede": "Follow a typed or spoken turn through the Swift dispatcher, screen context, planner response, and action executor. Trace the XPC boundary for JavaScript Powers and the JSON-RPC lifecycle for retained Codex sessions.",
+          "lede": "Follow a turn through the Swift dispatcher and action executor. Inspect Codex CLI events, the retained app-server JSON-RPC protocol, and the HTTP payloads and streams for Chat Completions and OpenAI Responses.",
           "primary": {
             "label": "read the runtime traces",
             "href": "/docs/knowledge/learnings/runtime-traces/"
+          },
+          "secondary": {
+            "label": "see how Codex and APIs are called",
+            "href": "/docs/knowledge/learnings/planner-transports/"
           }
         }
       ]

@@ -6,6 +6,8 @@ release availability, setup, and example prompts.
 
 Start with the [Pace 0.3.21 runtime traces](runtime-traces.md) for call paths,
 wire types, cancellation races, recovery, and the exact Swift test suites.
+See [how Pace calls Codex and APIs](planner-transports.md) for process
+arguments, HTTP payloads, credentials, and provider-specific completion rules.
 
 ## Start with a real turn
 
@@ -37,6 +39,7 @@ lives on page B, it links there with a one-line pointer.
 | Page | Covers |
 | --- | --- |
 | [Runtime traces](runtime-traces.md) | Entry points, state guards, action envelopes, persistence boundaries, and reproducible checks |
+| [Codex and API calls](planner-transports.md) | CLI stdin/stdout, app-server JSON-RPC, Chat Completions and Responses SSE, consent, and fallback |
 | [`new-things.md`](new-things.md) | **Foundational frameworks** — Apple FoundationModels, MCP, WhisperKit, Kokoro/mlx-audio, ScreenCaptureKit, Accessibility API, LM Studio (+ JIT loading/idle-unload keepalive), BM25, `@Generable`, constrained decoding (`response_format: json_schema`), loopback-guard, speculative planner race |
 | [`memory-and-retrieval.md`](memory-and-retrieval.md) | Two-tier thread memory, rolling FM summary, episodic facts, local retrieval + embedding rerank, CoreSpotlight mirror, journals |
 | [`screen-and-vision.md`](screen-and-vision.md) | VLM element maps, screen diffing, watch mode, Set-of-Mark click recovery + mark-reading measurement, Vision OCR + NSDataDetector, ambient context |
