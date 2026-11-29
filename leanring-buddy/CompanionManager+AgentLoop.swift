@@ -2607,6 +2607,7 @@ extension CompanionManager {
                     PaceLatencyBudget.shared.mark(.plannerStart)
                     var userPromptForPlannerForDebug = ""
                     let fullResponseText: String
+                    var usedScreenEvidenceForAnswer = false
                     var raceLiteWonSpokenText: String? = nil
                     var plannerDisplayNameForStep = plannerClientForThisTurn.displayName
                     var plannerPathDetailForStep = "single planner"
@@ -2722,6 +2723,8 @@ extension CompanionManager {
                         let imagesForPlanner: [(data: Data, label: String)] =
                             plannerClientForThisTurn.supportsImageInput && useLocalVLMForScreenContext
                             ? labeledImages : []
+                        usedScreenEvidenceForAnswer = !imagesForPlanner.isEmpty
+                            || (!screenCaptures.isEmpty && screenContextPrompt != currentTurnUserPrompt)
 
                         guard validateScreenSuggestionRequestForPlanner(screenSuggestionContext, turnLease: turnLease)
                         else { return }
@@ -3351,7 +3354,7 @@ extension CompanionManager {
                     if exitLoop {
                         plannerLoopFinished = true
                         let answeredFromScreen = intentPrediction.intent == .screenDescription
-                            && !screenCaptures.isEmpty && raceLiteWonSpokenText == nil
+                            && usedScreenEvidenceForAnswer
                             && actionParseResult.actions.isEmpty
                             && !spokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         let confirmedSingleAction = isFirstStep

@@ -226,8 +226,7 @@ enum PacePrivacyByteFormatter {
 struct PacePrivacyDashboardView: View {
     @ObservedObject var companionManager: CompanionManager
 
-    @AppStorage(PaceCompletedTurnCounter.enabledKey) private var countCompletedTurns = false
-    @State private var completedTurnsThisWeek = 0
+    @ObservedObject private var completedTurns = PaceCompletedTurnCounter.shared
     @State private var auditEntries: [PaceAPIAuditEntry] = []
     @State private var auditSearchQuery: String = ""
     @State private var auditTierFilter: PaceOffDeviceTier? = nil
@@ -260,13 +259,16 @@ struct PacePrivacyDashboardView: View {
 
     private var completedTurnSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Toggle("Count completed turns on this Mac", isOn: $countCompletedTurns)
-            Text("Pace counts screen answers and confirmed single actions such as opening an app, editing text or saving a reminder. Only daily totals are stored on this Mac.")
+            Toggle(
+                "Count completed turns on this Mac",
+                isOn: Binding(get: { completedTurns.isEnabled }, set: completedTurns.setEnabled)
+            )
+            Text("Pace counts replies with screen context and confirmed actions such as opening an app, editing text or saving a reminder. Daily totals stay on this Mac. Turning this off clears them.")
                 .font(DS.Typography.callout)
                 .foregroundStyle(DS.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if countCompletedTurns {
-                Text("\(completedTurnsThisWeek) completed in the last 7 days")
+            if completedTurns.isEnabled {
+                Text("\(completedTurns.weeklyCount) completed in the last 7 days")
                     .font(DS.Typography.callout)
             }
         }
@@ -621,7 +623,7 @@ struct PacePrivacyDashboardView: View {
     // MARK: - Refresh
 
     private func refresh() {
-        completedTurnsThisWeek = PaceCompletedTurnCounter.shared.countInLastWeek()
+        completedTurns.refresh()
         let allEntries = PaceAPIAuditLog.shared.readAllEntries()
         let cutoffTimestamp = Date().addingTimeInterval(-TimeInterval(lookbackInHours) * 3600)
         let windowedEntries = allEntries.filter { $0.at >= cutoffTimestamp }
