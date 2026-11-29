@@ -26,16 +26,20 @@ listening state reflects actual capture startup, which can happen later.
 `PacePushToTalkManager` owns the microphone and local transcription session.
 Both paths converge at `sendTranscriptToPlannerWithScreenshot`.
 
-```mermaid
-flowchart LR
-  Chat["Composer → conversation event → FIFO"] --> Turn["CompanionManager accepts turn"]
-  Voice["CGEvent → AVAudioEngine → local STT"] --> Turn
-  Turn --> Lease["PaceTurnLease generation"]
-  Lease --> Route["Direct command or planner route"]
-  Route --> Result["Reply, visual, or action plan"]
-  Result --> Gate{"Lease still current?"}
-  Gate -->|Yes| Commit["Publish result or continue execution"]
-  Gate -->|No| Drop["Discard late result"]
+```text
+Composer → event → FIFO ─────┐
+CGEvent → audio → local STT ─┤
+                             ▼
+                    Accepted turn lease
+                             │
+                   Command or planner
+                             │
+                     Proposed result
+                             │
+                 Recheck lease ownership
+                       ┌─────┴─────┐
+                   Current        Stale
+                   publish        discard
 ```
 
 Routing can suspend before a response task exists. `cancelActiveTurnTasks`
@@ -81,8 +85,14 @@ For a known sequence, the planner can send both steps in one response.
   "intent": "action",
   "payload": {
     "calls": [
-      { "name": "App.launch", "args": { "app": "Safari" } },
-      { "name": "Key.press", "args": { "key": "cmd+t" } }
+      {
+        "name": "App.launch",
+        "args": { "app": "Safari" }
+      },
+      {
+        "name": "Key.press",
+        "args": { "key": "cmd+t" }
+      }
     ]
   }
 }
