@@ -21,6 +21,16 @@
         records; it is not a full-system network monitor.
       </p>
 
+      <h2 class="pace-display pt-4 text-2xl text-white">Local planner-turn history</h2>
+      <p>
+        By default, Pace keeps a local file of planner turns for Pace model
+        training, including turns handled by a cloud planner. It redacts
+        patterns such as emails, phone numbers and home paths. The file can
+        still contain personal details in the text. Pace does not upload it.
+        Turn off “Contribute anonymized planner turns” in Settings → Models
+        to stop collecting and delete the local file.
+      </p>
+
       <h2 class="pace-display pt-4 text-2xl text-white">Public website analytics</h2>
       <p>
         Pages on heypace.app use Microsoft Clarity for visits, session
@@ -66,7 +76,7 @@
       <h2 class="pace-display pt-4 text-2xl text-white">Meeting recordings</h2>
       <p>
         Stored as ordinary WAV files under
-        <code>~/Library/Application&nbsp;Support/Pace/meetings/</code>,
+        <code class="break-all">~/Library/Application Support/Pace/meetings/</code>,
         pruned automatically per your retention setting, deletable in
         Finder. They never leave the machine.
       </p>

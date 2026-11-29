@@ -6,7 +6,7 @@ Pace is a menu-bar assistant for Mac. Ask about the screen in front of you, poin
 
 ## Start with the public preview
 
-**0.3.20** is the public download for Apple Silicon Macs running macOS 26 or later. Drag Pace into Applications, open it from the menu bar, and type a question such as “What does this message mean?” Turn on **Read My Screen** to include the current view. Enable actions and grant Accessibility access when you want Pace to operate an app.
+**0.3.21** is the signed, notarized public download for Apple Silicon Macs running macOS 26 or later. Drag Pace into Applications, open it from the menu bar, and type a question such as “What does this message mean?” Turn on **Read My Screen** to include the current view. Enable actions and grant Accessibility access when you want Pace to operate an app.
 
 The public preview can open apps and Chrome profiles, use Peekaboo for desktop actions and Playwright for browser actions, teach reusable routines, and open Codex in Warp in a chosen project folder. It also supports sourced research, screen recording, and local meeting notes. The signed release was checked with typed requests. Voice accuracy and the microphone hotkey were outside its release checks.
 

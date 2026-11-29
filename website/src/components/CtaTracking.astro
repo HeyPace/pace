@@ -9,7 +9,9 @@
         const destination = new URL(link.href, window.location.href);
         let eventName;
 
-        if (destination.origin === window.location.origin && destination.pathname === "/download") {
+        if (link.hasAttribute("data-pace-release-download")) {
+          eventName = "pace_release_download_clicked";
+        } else if (destination.origin === window.location.origin && destination.pathname === "/download") {
           eventName = "pace_download_cta_clicked";
         } else if (destination.origin === window.location.origin && destination.pathname === "/pricing") {
           eventName = "pace_pricing_cta_clicked";

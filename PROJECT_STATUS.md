@@ -2,7 +2,7 @@
 
 ## Build availability
 
-The public download is [0.3.20](https://github.com/HeyPace/pace/releases/tag/v0.3.20). The [0.3.21 development build](https://github.com/HeyPace/pace/tree/fix/pace-pane-scroll) adds interactive diagrams, custom Powers, Apple Reminders task management, and retained coding sessions. See the [product README](README.md) for examples and setup.
+The public download is [Pace 0.3.21](https://github.com/HeyPace/pace/releases/tag/v0.3.21). The Developer ID signature and stapled Apple notarization of the published DMG were verified on 2026-11-29. The release includes interactive diagrams, custom Powers, Apple Reminders task management, and retained coding sessions. First launch on a clean Mac and physical microphone and hotkey acceptance remain open in [#256](https://github.com/HeyPace/pace/issues/256).
 
 The engineering snapshot below dates from October 10, 2026.
 

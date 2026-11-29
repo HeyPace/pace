@@ -1,12 +1,12 @@
 export const entries = [
   {
-    date: "2026-11-23",
-    title: "Development build 0.3.21 adds interactive teaching and custom Powers",
+    date: "2026-11-26",
+    title: "Pace 0.3.21 adds interactive teaching and custom Powers",
     outcomes: [
       "Hold Right Option to talk. Typed requests and spoken requests share one conversation history.",
       "Rotate a labeled airplane, select a part for an explanation, and close the figure to stop its narration.",
       "Create a reusable Power in plain language, manage Apple Reminders, or resume a retained coding session.",
-      "These features are in development. The public Mac download is still 0.3.20.",
+      "The public Mac download is signed and notarized. Physical microphone and hotkey acceptance is still pending.",
     ],
   },
   {
