@@ -4,6 +4,9 @@ Trace a Pace feature from something you can try in the app to the code that
 implements it. Use the [capability guide](../../product/capabilities.md) for
 release availability, setup, and example prompts.
 
+Start with the [Pace 0.3.21 runtime traces](runtime-traces.md) for call paths,
+wire types, cancellation races, recovery, and the exact Swift test suites.
+
 ## Start with a real turn
 
 | Try this | Follow it in the code |
@@ -17,7 +20,7 @@ release availability, setup, and example prompts.
 
 ## How to read this
 
-Each entry is deliberately short (per the fleet docs standard):
+The topic pages identify the mechanisms and where to inspect them:
 
 - **What** — one sentence.
 - **Why here** — one sentence on the role it plays in *this* project.
@@ -33,6 +36,7 @@ lives on page B, it links there with a one-line pointer.
 
 | Page | Covers |
 | --- | --- |
+| [Runtime traces](runtime-traces.md) | Entry points, state guards, action envelopes, persistence boundaries, and reproducible checks |
 | [`new-things.md`](new-things.md) | **Foundational frameworks** — Apple FoundationModels, MCP, WhisperKit, Kokoro/mlx-audio, ScreenCaptureKit, Accessibility API, LM Studio (+ JIT loading/idle-unload keepalive), BM25, `@Generable`, constrained decoding (`response_format: json_schema`), loopback-guard, speculative planner race |
 | [`memory-and-retrieval.md`](memory-and-retrieval.md) | Two-tier thread memory, rolling FM summary, episodic facts, local retrieval + embedding rerank, CoreSpotlight mirror, journals |
 | [`screen-and-vision.md`](screen-and-vision.md) | VLM element maps, screen diffing, watch mode, Set-of-Mark click recovery + mark-reading measurement, Vision OCR + NSDataDetector, ambient context |

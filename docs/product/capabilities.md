@@ -22,6 +22,8 @@ hotkey verification is [tracked separately](https://github.com/HeyPace/pace/issu
 
 The sections below cover opt-in capabilities and source-level behavior that can
 depend on your enabled models, tools, or permissions.
+For the implementation contracts behind these examples, see the
+[runtime traces](../knowledge/learnings/runtime-traces.md).
 
 Pace's abilities split into two layers: **tools** (discrete actions it executes)
 and **capability classes** (whole behaviors that aren't single tools). The tools

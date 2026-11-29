@@ -153,7 +153,7 @@
           "type": "statement",
           "eyebrow": "the on-device part",
           "title": "choose what *leaves your Mac.*",
-          "lede": "Local planning can use models on your Mac. If you choose Codex, the prompt and any permitted screen context go to that provider. The amber indicator marks off-device planning, and Pace records the request in its local audit log."
+          "lede": "Local planning can use Apple Foundation Models or a configured local runtime. With Read My Screen enabled, Pace can combine ScreenCaptureKit frames, Vision OCR, and Accessibility elements. An authorized external planner can receive the prompt and permitted context. Amber identifies that path, and Pace writes a local audit entry."
         }
       ]
     },
@@ -164,7 +164,7 @@
           "type": "statement",
           "eyebrow": "meeting notes",
           "title": "without uploading *the meeting.*",
-          "lede": "Pace records your mic and the other side’s audio as separate tracks. Transcription runs on your Mac. A privacy-pinned local model writes the summary, action items, and decisions, even when you use a cloud planner elsewhere. Recordings and notes follow your retention window — 30 days by default."
+          "lede": "ScreenCaptureKit captures system audio in 16 kHz mono and excludes Pace’s own playback. The mic has a separate PCM track. Pace aligns the tracks, transcribes speech locally, and uses a local model to write notes. Recordings and notes follow your retention window, 30 days by default."
         }
       ]
     },
@@ -172,10 +172,13 @@
       "id": "reach",
       "blocks": [
         {
-          "type": "statement",
-          "eyebrow": "reach",
-          "title": "a bigger brain *only when you say so.*",
-          "lede": "The planner runs on your Mac by default. Settings → Planner lets you choose a consented Codex or Claude CLI, or a bring-your-own-key API. An off-device turn tints the capsule amber and writes to the local audit log. External integrations are your choice, off by default."
+          "type": "cta",
+          "title": "inspect *the native runtime.*",
+          "lede": "Follow a typed or spoken turn through the Swift dispatcher, screen context, planner response, and action executor. Trace the XPC boundary for JavaScript Powers and the JSON-RPC lifecycle for retained Codex sessions.",
+          "primary": {
+            "label": "read the runtime traces",
+            "href": "/docs/knowledge/learnings/runtime-traces/"
+          }
         }
       ]
     },
@@ -186,7 +189,7 @@
           "type": "statement",
           "eyebrow": "trust",
           "title": "keep control *as Pace works.*",
-          "lede": "Enable actions when you want Pace to operate an app. It can request approval before acting, report a missed target, and offer undo for supported changes. Meeting notes and conversation history are stored on your Mac."
+          "lede": "Pace decodes structured planner responses into typed actions. macOS permissions and approval checks govern execution. UI mutations run in source order because focus and the pointer are shared. An executor observation can stop the remaining actions if a target is missed."
         }
       ]
     },
