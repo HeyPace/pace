@@ -61,7 +61,7 @@ final class PaceCompletedTurnCounter: ObservableObject {
     private func recentCounts(endingOn today: Int) -> [String: Int] {
         storedCounts.filter { key, _ in
             guard let day = Int(key) else { return false }
-            return (today - Self.retentionDays + 1 ... today).contains(day)
+            return day >= today - Self.retentionDays + 1
         }
     }
 
