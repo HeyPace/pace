@@ -21,6 +21,8 @@ How Pace is built and why.
 
 - [Pace runtime traces](knowledge/learnings/runtime-traces.md) — release-pinned
   call paths, wire formats, concurrency invariants, and Swift test suites.
+- [How Pace calls Codex and APIs](knowledge/learnings/planner-transports.md) —
+  process arguments, HTTP payloads, streaming events, and failure routing.
 - [`architecture/how-it-works.md`](architecture/how-it-works.md) — learning-tier
   end-to-end walkthrough of one interaction (wake word → capture → retrieval /
   memory → plan → response) with a flow diagram. Start here if you're new to the

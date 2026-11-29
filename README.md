@@ -37,6 +37,7 @@ Speech recognition, local voices, conversation storage, and meeting-note synthes
 - JavaScript Powers run in an XPC worker that returns a bounded list of typed requests. Retained coding sessions use a separate Codex JSON-RPC transport with workspace-scoped approval.
 
 [Source and test traces for 0.3.21](docs/knowledge/learnings/runtime-traces.md)
+· [How Pace calls Codex and APIs](docs/knowledge/learnings/planner-transports.md)
 
 ## Build and test
 

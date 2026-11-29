@@ -17,6 +17,10 @@ when the Mac is running hot.
 - Source: internal — no external spec
 
 ## `.cliDirect` general brain (direct-spawn Codex/Claude)
+
+The [planner transport guide](planner-transports.md) follows the command
+arguments, HTTP requests, authentication, and completion events for each path.
+
 - What: A `.cliDirect` planner tier that direct-spawns the user's `codex`/`claude` CLI as the brain for ALL turns — the same `PaceLocalCLIPlannerClient` the `.research` lane uses, no Node bridge, just the CLI on PATH.
 - Why here: Direct-spawn uses its own consent. Foreground use can start on consent, while scheduled direct-spawn keeps a 24-hour waiting period. Off-device turns show amber, write a `planner.cliDirect` audit entry, and surface failures through `PaceFailureNarrator`.
 - Where: `BuddyPlannerClient.swift` (`makeCLIDirectPlannerOrLocalFallback`, pure `cliDirectDispatchDecision`), `PaceCloudBridgeConsent.swift` (`hasAcceptedDirectSpawnConsent` / `canRunDirectSpawnTurn`), `PaceLocalCLIPlannerClient.swift` (audit + preflight)
