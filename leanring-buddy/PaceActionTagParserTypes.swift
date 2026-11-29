@@ -177,6 +177,7 @@ nonisolated struct PaceActionExecutionObservation {
         }
     }
     let didDispatchCoordinateClick: Bool
+    let confirmedAction: Bool
     /// Non-nil only on an all-fail click, to request Set-of-Mark recovery.
     var setOfMarkRecovery: PaceSetOfMarkRecoveryRequest?
 
@@ -188,9 +189,11 @@ nonisolated struct PaceActionExecutionObservation {
         userFacingSummary: String? = nil,
         setOfMarkRecovery: PaceSetOfMarkRecoveryRequest? = nil,
         terminalReason: TerminalReason? = nil,
-        didDispatchCoordinateClick: Bool = false
+        didDispatchCoordinateClick: Bool = false,
+        confirmedAction: Bool = false
     ) {
         self.didDispatchCoordinateClick = didDispatchCoordinateClick
+        self.confirmedAction = confirmedAction
         self.toolName = toolName
         self.summary = summary
         self.userFacingSummary = userFacingSummary

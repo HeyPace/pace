@@ -1207,6 +1207,7 @@ extension CompanionManager {
 
             var fastPathDispatchSummaryForDebug = "executed"
             var explicitSpeechCompleted = false
+            var confirmedSingleAction = false
             var completedActionFeedback = "Action requested; its effect has not been verified."
             if actionExecutor.actionsAreEnabled {
                 if requestUserApprovalForActionPlan(
@@ -1229,6 +1230,8 @@ extension CompanionManager {
                             fastActionParseResult.executionPlan, screenCaptures: [])
                     }
                     guard isActiveTurn(turnLease) else { return }
+                    confirmedSingleAction = fastActionParseResult.executionPlan.flattenedActions.count == 1
+                        && toolObservations.count == 1 && toolObservations.first?.confirmedAction == true
                     fastPathDispatchSummaryForDebug =
                         toolObservations.isEmpty
                         ? "executed — no observations returned"
@@ -1292,6 +1295,9 @@ extension CompanionManager {
             }
 
             guard isActiveTurn(turnLease) else { return }
+            if confirmedSingleAction, shouldRecordConversationTurn {
+                PaceCompletedTurnCounter.shared.record(turnLease)
+            }
             if shouldRecordConversationTurn {
                 recordConversationTurn(
                     userTranscript: transcript, assistantResponse: completedActionFeedback,
@@ -2407,6 +2413,7 @@ extension CompanionManager {
             var inspectionHistory = PaceAgentInspectionHistory()
             var inspectionHistoryHadScreenAccess = useLocalVLMForScreenContext
             var plannerLoopFinished = false
+            var completedCoreTurn = false
             var turnFullResponseText: String = ""
             // The most recent step's cleaned spoken text. Research turns
             // journal ONE entry per turn using this final answer (see the
@@ -3343,6 +3350,14 @@ extension CompanionManager {
                         || (plannerClientForThisTurn.usesStructuredActionOutput && !needsInspectionAnswer)
                     if exitLoop {
                         plannerLoopFinished = true
+                        let answeredFromScreen = intentPrediction.intent == .screenDescription
+                            && !screenCaptures.isEmpty && raceLiteWonSpokenText == nil
+                            && actionParseResult.actions.isEmpty
+                            && !spokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        let confirmedSingleAction = isFirstStep
+                            && actionParseResult.executionPlan.flattenedActions.count == 1
+                            && toolObservations.count == 1 && toolObservations.first?.confirmedAction == true
+                        completedCoreTurn = answeredFromScreen || confirmedSingleAction
                         if toolObservations.contains(where: \.stopsAgentLoop) {
                             updateActionResultHUD(.completed(observations: toolObservations))
                         } else if plannerSignaledDone {
@@ -3428,6 +3443,9 @@ extension CompanionManager {
                         await deliverPostActionFeedbackIfCurrentTurn(
                             pendingPostActionFeedbackText, turnLease: turnLease)
                     else { return }
+                }
+                if completedCoreTurn, isActiveTurn(turnLease), currentTurnHUDState.status != .failed {
+                    PaceCompletedTurnCounter.shared.record(turnLease)
                 }
                 if currentTurnHUDState.status == .understanding
                     || currentTurnHUDState.status == .acting
