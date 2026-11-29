@@ -1,6 +1,6 @@
 ---
 title: "How Pace works, end to end"
-description: "A learning-tier walkthrough of one Pace interaction, from wake word to spoken answer, and why every step stays on-device."
+description: "Trace a typed or spoken Pace turn through capture, routing, planning, and response, including where opt-in providers receive context."
 ---
 
 # How Pace works, end to end
@@ -19,13 +19,11 @@ those rather than repeating them.
 
 ## The one-sentence version
 
-Pace is a macOS **menu-bar-only** voice agent (`LSUIElement=true`, no dock icon,
-no main window). You hold a hotkey or say a wake word, Pace transcribes your
-speech on-device, optionally reads your screen and your local memory, plans with
-a local reasoner, and streams a spoken answer back — optionally executing
-approved macOS actions. **Every byte stays on your Mac.** That privacy posture is
-not a feature; it is the constraint the whole architecture is built to protect
-(see [`overview.md`](overview.md) → "Zero-cloud rule").
+Pace is a macOS menu-bar assistant. Type in the notch or hold **Right Option**
+to speak. Pace transcribes on the Mac, gathers permitted context, and routes
+the request to a local command or your selected planner. It can reply in chat,
+speak, or perform an approved action. A consented external planner can receive
+the prompt and permitted context.
 
 ## The five stages
 
@@ -36,7 +34,8 @@ this is the spine.
 ```mermaid
 flowchart TD
     subgraph Trigger["1 - Trigger"]
-        PTT["Hotkey (ctrl+option)<br/>GlobalPushToTalkShortcutMonitor<br/>listen-only CGEvent tap"]
+        Typed["Typed chat"]
+        PTT["Right Option<br/>GlobalPushToTalkShortcutMonitor<br/>listen-only CGEvent tap"]
         Wake["Wake word 'hey pace'<br/>PaceCompanionWakeGate<br/>Core ML classifier"]
     end
 
@@ -66,6 +65,7 @@ flowchart TD
     PTT --> Engine
     Wake --> Engine
     Engine --> ASR --> Stab --> Intent
+    Typed --> Intent
     Intent --> Retrieve
     Intent --> ThreadMem
     Intent --> Screen
@@ -80,14 +80,14 @@ flowchart TD
 
 ## Stage 1 — trigger: how Pace knows you are talking to it
 
-There are two ways to start a turn, and both are deliberately cheap and local.
+**Typed chat.** The composer submits written input into the same conversation
+and request pipeline as the final voice transcript.
 
-**Push-to-talk (default).** A system-wide hotkey (`ctrl+option`) is watched by
-`GlobalPushToTalkShortcutMonitor`, which installs a **listen-only `CGEvent`
-tap** rather than an AppKit global monitor. The reason is reliability:
-modifier-only chords like `ctrl+option` are detected far more consistently
-through a CGEvent tap while the app runs in the background. Press starts
-recording; release ends it.
+**Push-to-talk.** `GlobalPushToTalkShortcutMonitor` uses a listen-only
+`CGEvent` tap to watch **Right Option** system-wide. Hold until the notch
+indicates listening, then release to submit. A release before a waiting
+capture starts cancels it. See the [audio pipeline](../knowledge/learnings/audio-pipeline.md)
+for the capture and transcription code.
 
 **Wake word (opt-in, Always-On Companion Mode).** When the always-on mode is
 enabled, `PaceCompanionWakeGate` runs a tiny bundled Core ML classifier
@@ -175,18 +175,17 @@ The gathered prompt goes to the **active planner**, chosen by the user in
 Settings → Planner via `PacePlannerTier` behind the `BuddyPlannerClient`
 protocol. The default on a fresh install resolves to **Apple Foundation Models**
 when Apple Intelligence is available (zero external install, talk to Pace
-immediately) and **Local LM Studio** (`qwen3-30b-a3b`) otherwise; existing users
+when the local model is available) and **Local LM Studio** otherwise. Existing users
 keep whatever tier they pinned. Power users can also run a fully **in-process
 MLX** planner, and there are consent-gated off-device tiers (CLI bridge, CLI
 direct-spawn, BYO-key Direct API) for people who explicitly opt in.
 
 Two design decisions define this stage:
 
-- **The output is decode-constrained JSON.** The main action planner is pinned
-  to the v10 `{spokenText, intent, payload}` envelope via
-  `response_format: json_schema`. The model *cannot* emit malformed JSON or an
-  unknown action name — that is a guarantee from the decode layer, not a runtime
-  check.
+- **Structured actions pass through validation.** The local structured action
+  path requests the v10 `{spokenText, intent, payload}` shape through
+  `response_format: json_schema`. Pace still decodes the response and applies
+  tool validation and approval before dispatch.
 - **The loop is single-shot, then observe.** `CompanionManager`'s
   plan-act-observe loop re-screenshots and re-plans across steps until the
   planner emits `[DONE]` or runs out of tool calls (capped at `AgentMaxSteps`,
@@ -202,11 +201,10 @@ win the audio — is the headline latency lever and is documented in
 ## Stage 5 — respond
 
 The planner streams text back token by token. Rather than wait for the full
-response, `StreamingSentenceTTSPipeline` dispatches **complete sentences to TTS
-as they arrive**, cutting perceived time-to-first-spoken-word from ~3 s to
-~500 ms. TTS itself is on-device: a loopback Kokoro sidecar by default, falling
-back per-utterance to Apple's `AVSpeechSynthesizer` if the sidecar is down, so a
-missing sidecar costs nothing.
+response, `StreamingSentenceTTSPipeline` can dispatch **complete sentences to
+TTS as they arrive**. Pace records time to first spoken word by turn. Local
+voice options include Kokoro through a loopback sidecar and Apple speech
+synthesis.
 
 If the turn carried actions and `EnableActions=true`, `PaceActionExecutor`
 dispatches them **AX-first** (`AXPress`, `setValue`), falling back to CGEvent
@@ -225,10 +223,11 @@ structurally, not by policy:
 - **No cloud egress by default.** `PaceLocalEndpointGuard` refuses any
   planner/VLM HTTP root that is not loopback (`localhost`, `127.0.0.0/8`, `::1`),
   falling back to localhost rather than sending data to a remote or LAN host.
-- **Off-device tiers are loud, not silent.** The three opt-in off-device planner
-  tiers each require consent plus a 24-hour soak, tint the capsule amber, write
-  a `PaceAPIAuditLog` entry (char-counts only, never content), and fail loud
-  instead of silently falling back.
+- **Off-device planning requires consent.** The selected provider may receive
+  the prompt and permitted context. Pace tints the capsule amber, records the
+  request in `PaceAPIAuditLog`, and surfaces failures. A consented foreground
+  CLI can run immediately. The unattended scheduled direct-CLI path has its
+  own waiting period.
 - **Secrets never touch disk in the clear.** Direct-API keys live only in the
   macOS Keychain via `PaceKeychainStore` — never UserDefaults, never a plist,
   never a log line.

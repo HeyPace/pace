@@ -2,7 +2,7 @@
   "template": "workbench",
   "page": {
     "title": "HeyPace — a screen-aware assistant for Mac",
-    "description": "Ask Pace about your screen, launch apps, and control your browser from the Mac menu bar. Explore interactive diagrams and custom Powers in the development build.",
+    "description": "Ask Pace about your screen, control Mac apps, explore interactive diagrams, and save custom Powers from the menu bar. Type a request or hold Right Option to speak.",
     "theme": "ink",
     "mode": "dark",
     "icon": "/favicon.svg",
@@ -81,7 +81,7 @@
       "href": "/download"
     },
     "secondary": {
-      "label": "explore the new powers",
+      "label": "explore what Pace can do",
       "href": "#automation"
     },
     "note": "Public preview 0.3.21 · macOS 26+ · Apple Silicon. Start by typing a question.",
@@ -126,9 +126,9 @@
       "blocks": [
         {
           "type": "statement",
-          "eyebrow": "in development · 0.3.21",
+          "eyebrow": "teaching, powers, and tasks",
           "title": "what would you like *Pace to do?*",
-          "lede": "In the development build, hold Right Option to speak or type into the notch. Spoken questions get a voice reply. Typed conversations stay quiet.",
+          "lede": "Type into the notch or hold Right Option to speak with Microphone access. Typed and spoken requests share one conversation.",
           "points": [
             {
               "title": "Teach with a diagram",
@@ -139,8 +139,8 @@
               "body": "Describe a greeting that plays a GIF and says thank you. Save it as a Power, run it by name, and change it later. Powers can also display drawings and interactive cards."
             },
             {
-              "title": "Pick up where you left off",
-              "body": "Create and complete tasks in Apple Reminders, resume a coding session, or opt into Watch mode for a suggestion you can ask Pace to explain."
+            "title": "Pick up where you left off",
+            "body": "Manage tasks in Apple Reminders or resume a retained Codex coding session in its workspace."
             }
           ]
         }
@@ -232,11 +232,11 @@
           "items": [
             {
               "q": "Which build should I try?",
-              "a": "Download Pace for Apple Silicon on macOS 26 or later. Type a question about your screen to start. Physical microphone and hotkey acceptance is still pending. Right Option, interactive figures, and Add a Power are in the 0.3.21 development build."
+              "a": "Download the signed preview for Apple Silicon on macOS 26 or later. It includes interactive diagrams and custom Powers. Start by typing a question about your screen. Right Option push-to-talk is available with Microphone access, and physical hotkey and microphone verification is still pending."
             },
             {
               "q": "What is a Power?",
-              "a": "In the development build, a Power gives Pace a capability you can call by name. A workflow saves a sequence of actions. With Add a Power you can describe a new greeting or teaching card, save it, then run or edit it without rebuilding Pace."
+              "a": "A Power is a capability you can call by name. Open Powers in the chat header to browse built-in actions, saved Powers, installed workflows, and configured connections. With Add a Power, describe a behavior, save it, and run it later. If a spoken Power name is unclear and Pace finds a likely match, it asks you to confirm."
             },
             {
               "q": "What can Pace send to Codex?",
@@ -244,7 +244,7 @@
             },
             {
               "q": "Can Pace watch my screen?",
-              "a": "You can ask about the screen for a single turn. In the development build you can also enable Watch mode for background observations and suggestions. Choosing a suggestion starts an explanation."
+              "a": "Turn on Read My Screen to ask about the current view. Opt into Watch mode if you want background observations and suggestions. Choosing a suggestion starts an explanation."
             },
             {
               "q": "Where do my meeting notes go?",

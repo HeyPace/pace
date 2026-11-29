@@ -8,23 +8,23 @@ Pace is a menu-bar assistant for Mac. Ask about the screen in front of you, poin
 
 **0.3.21** is the signed, notarized public download for Apple Silicon Macs running macOS 26 or later. Drag Pace into Applications, open it from the menu bar, and type a question such as “What does this message mean?” Turn on **Read My Screen** to include the current view. Enable actions and grant Accessibility access when you want Pace to operate an app.
 
-The public preview can open apps and Chrome profiles, use Peekaboo for desktop actions and Playwright for browser actions, teach reusable routines, and open Codex in Warp in a chosen project folder. It also supports sourced research, screen recording, and local meeting notes. The signed release was checked with typed requests. Voice accuracy and the microphone hotkey were outside its release checks.
+Pace can open apps and Chrome profiles, use Peekaboo for desktop actions and Playwright for browser actions, do sourced research, record the screen, and take local meeting notes. It can also open Codex in Warp in a chosen project folder.
 
 ![Pace Command Center showing a saved workflow and available actions](website/src/assets/command-center-960.webp)
 
-## What’s in the 0.3.21 development build
+## What you can try in 0.3.21
 
 | Try saying or typing | What happens |
 | --- | --- |
 | “Show me a rotatable airplane and explain its parts.” | A labeled figure appears over the desktop. Drag to rotate it, select a part, or play a narrated lesson. Closing the figure stops its narration. |
 | “Scroll down.” | Pace can scroll locally when the pointer is over the active window. A request naming a specific pane uses screen context. |
-| “What are my tasks?” | Pace requests Apple Reminders access and can list, create, reschedule, complete, or remove tasks. |
+| “Show my to-do list.” | Pace requests Apple Reminders access and can list, create, reschedule, complete, or remove tasks. |
 | “Add a Power that plays a greeting and says thank you.” | Describe the behavior, save it, and run it by name. Custom Powers can present local media, drawings, or interactive cards. You can update, disable, or remove them later. |
 | “Resume my coding session.” | Continue a retained coding task in its workspace. Pace can report progress or cancel a session. |
 
-Hold **Right Option** to speak, or type in the notch. Typed requests get written replies. Spoken requests can receive a voice reply and appear in the same history. With Japanese practice configured, Pace can speak Japanese with an English subtitle. Opt-in Watch mode can take notes and offer suggestions you can ask it to explain.
+Hold **Right Option** to speak after granting Microphone access, or type in the notch. Both inputs share one chat. You can reply in a thread, queue a request, stop the current turn, and browse actions under **Powers** in the chat header. Pace asks you to confirm a suggested match when a spoken Power name is unclear.
 
-These features are available in the [development source](https://github.com/HeyPace/pace/tree/fix/pace-pane-scroll). See its [capability guide](https://github.com/HeyPace/pace/blob/fix/pace-pane-scroll/docs/product/capabilities.md) for supported commands, voice setup, and Power limits.
+Start with typing while [physical microphone and hotkey verification](https://github.com/HeyPace/pace/issues/259) is pending. The [capability guide](docs/product/capabilities.md) covers example commands, setup, and limits. The [learning roadmap](docs/knowledge/learnings/README.md) follows those features into the source code.
 
 ## Privacy and providers
 

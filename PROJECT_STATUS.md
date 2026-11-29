@@ -2,7 +2,9 @@
 
 ## Build availability
 
-The public download is [Pace 0.3.21](https://github.com/HeyPace/pace/releases/tag/v0.3.21). The Developer ID signature and stapled Apple notarization of the published DMG were verified on 2026-11-29. The release includes interactive diagrams, custom Powers, Apple Reminders task management, and retained coding sessions. First launch on a clean Mac and physical microphone and hotkey acceptance remain open in [#256](https://github.com/HeyPace/pace/issues/256).
+The public download is [Pace 0.3.21](https://github.com/HeyPace/pace/releases/tag/v0.3.21). The published DMG passed Developer ID, notarization, and Gatekeeper checks. It installed and launched in a fresh Apple Silicon macOS 26.5.2 guest. Physical microphone and hotkey verification remains open in [#259](https://github.com/HeyPace/pace/issues/259). See the [capability guide](docs/product/capabilities.md) for what to try.
+
+The optional local completed-turn counter is merged into main. Qualification of a signed build with the counter is tracked in [#259](https://github.com/HeyPace/pace/issues/259).
 
 The engineering snapshot below dates from October 10, 2026.
 
@@ -24,7 +26,7 @@ computer use composes screenshots/AX/OCR with Pace's click, type, key, and scrol
 executor; Codex turns do not depend on the local VLM. See
 [architecture](docs/architecture/systems.md#everyday-desktop-actions-and-codex-sessions).
 
-Pace 0.3.20 is the text-first personal release. Native dogfood verified the
+Pace 0.3.20 was the text-first personal release. Native dogfood verified the
 vaultwealth.com Hacker News profile, a persisted four-app work routine, sourced
 Codex research, screenshots, command-driven screen recording, meeting notes from
 a synthetic speech fixture, TextEdit input and scrolling, and screen explanation
@@ -50,7 +52,7 @@ are bundled under About; see the [dependency credits](docs/development/open-sour
 
 ### External
 
-- **Platform:** current 0.3.20 release targets macOS 26, Apple Silicon recommended, Xcode 26+, ~12–25 GB RAM with models loaded.
+- **Platform:** the public preview requires macOS 26 or later and Apple Silicon. This engineering snapshot used Xcode 26+ and estimated ~12–25 GB RAM with models loaded.
 - **On-device models (default vs opt-in):** planner default is Apple Foundation Models (Apple Intelligence Macs) or LM Studio Qwen3-30B-A3B; the bundled in-process **MLX Qwen3-4B planner, Qwen3-VL-4B VLM, and TTSKit Qwen3 TTS are opt-in** (Settings → Models, default OFF). ASR auto-prefers installed WhisperKit base.en, otherwise on-device Apple Speech. TTS uses the configured backend; explicit Kokoro commands start the existing mlx-audio sidecar on demand.
 - **Optional cloud:** Direct API BYO-key (Keychain); CLI bridge; Apple Foundation Models tier.
 - **Legacy path:** LM Studio optional OpenAI-compatible localhost — `./scripts/setup-local.sh`.
@@ -81,7 +83,7 @@ are bundled under About; see the [dependency credits](docs/development/open-sour
 
 ```
 Menu bar capsule (PaceMenuBarOverlay) → floating panel + optional cursor overlay
-  ├─ Voice: AVAudioEngine push-to-talk, global CGEvent tap (ctrl+option)
+  ├─ Voice: AVAudioEngine push-to-talk, global CGEvent tap
   ├─ ASR: Apple SFSpeechRecognizer default; WhisperKit optional scaffold
   ├─ Screen: ScreenCaptureKit multi-monitor; optional local VLM (LM Studio / MLX)
   ├─ Planner: BuddyPlannerClient — tier picker (Local MLX / Apple FM / CLI bridge / Direct API)

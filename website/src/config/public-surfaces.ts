@@ -93,7 +93,7 @@ const staticSurfaces: PublicSurface[] = [
     kind: "static",
     title: "Pace changelog",
     description:
-      "Pace release notes and updates from the development build.",
+      "Pace public release notes and earlier project milestones.",
     priority: "0.6",
     markdown: changelogMarkdown(),
   },

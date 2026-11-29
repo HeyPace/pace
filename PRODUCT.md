@@ -19,13 +19,11 @@ Pace gives the user one conversation for asking about the current screen, learni
 
 ## Product availability
 
-The public 0.3.20 preview supports typed screen questions, visible pointing, desktop and browser actions, research, reusable routines, meeting notes, and opening Codex in Warp. It targets Apple Silicon on macOS 26 or later.
-
-The 0.3.21 development build adds Right Option voice input, interactive labeled diagrams, named Powers, Apple Reminders task management, and retained coding sessions. The website and README identify development features separately from the public download.
+The signed public 0.3.21 preview targets Apple Silicon on macOS 26 or later. It supports screen questions, pointing, desktop and browser actions, sourced research, local meeting notes, Right Option voice input, interactive diagrams, named Powers, Apple Reminders, and retained coding sessions. Physical hotkey and microphone verification is tracked in [#259](https://github.com/HeyPace/pace/issues/259).
 
 ## Operating Context
 
-A user can type into the notch or speak a request. A Power gives the assistant a capability, such as teaching on screen or working with Reminders. A workflow saves a sequence of actions. In the development build, “Add a Power” can turn a description into a reusable behavior backed by the supported runtime. Developers can also connect applications through MCP.
+A user can type into the notch or speak a request. A Power gives the assistant a capability, such as teaching on screen or working with Reminders. A workflow saves a sequence of actions. “Add a Power” turns a description into a reusable behavior backed by the supported runtime. Developers can also connect applications through MCP.
 
 ## Capabilities and Constraints
 

@@ -108,7 +108,7 @@ export const competitors: Competitor[] = [
     tts: "Voice output documented; verify configuration",
     screenAware: true,
     standoutFeatures: ["README documents shared OpenClaw skills and configuration.", "Scheduling and proactive alerts are documented.", "Local MLX and cloud backends are available; README recommends cloud for reliable tools.", "README labels the app an early-stage prototype."],
-    paceDiffers: "OpenFelix emphasizes OpenClaw skills, scheduling and proactive alerts with local or cloud models. HeyPace offers a text-first public preview with local-model and optional external-planner paths; its voice acceptance remains unverified.",
+    paceDiffers: "OpenFelix emphasizes OpenClaw skills, scheduling and proactive alerts with local or cloud models. HeyPace offers local-model and optional external-planner paths with typed chat and Right Option push-to-talk. Its physical voice verification remains open.",
   },
   {
     name: "ORB",
@@ -182,7 +182,7 @@ export const competitors: Competitor[] = [
     slug: "cursor-voice",
     detailFragment: "comparison-cursor-voice",
     rechecked: "15 November 2026",
-    angle: "Realtime voice sessions vs text-first local-model preview",
+    angle: "Realtime voice sessions and local push-to-talk",
     tagline: "Native macOS voice assistant next to your cursor, powered by OpenAI Realtime API.",
     author: "cursorvoice",
     url: "https://github.com/cursorvoice/cursor-voice",
@@ -194,7 +194,7 @@ export const competitors: Competitor[] = [
     tts: "OpenAI Realtime API (built-in voices)",
     screenAware: true,
     standoutFeatures: ["README documents spoken interruption of Realtime responses.", "Optional on-device wake word, with active-session audio routed to OpenAI.", "Screen tools, local persistent memory and a Keychain-stored API key."],
-    paceDiffers: "Cursor Voice documents OpenAI Realtime conversations, interruption and a local wake word. HeyPace offers local-model and optional external-planner paths, but its public 0.3.20 preview is text-first and voice acceptance remains unverified.",
+    paceDiffers: "Cursor Voice documents OpenAI Realtime conversations, interruption and a local wake word. HeyPace offers local transcription and Right Option push-to-talk, with physical voice verification still open.",
   },
   {
     name: "Dottie",
@@ -368,7 +368,7 @@ export const competitors: Competitor[] = [
       "Markdown skills and a JSON-over-stdio plugin protocol.",
       "Persistent procedural memory plus remote-control integrations.",
     ],
-    paceDiffers: "HeyPace offers local-model and optional external-planner paths in a text-first public preview. Cyclop One documents Claude-powered desktop automation, plugins and remote integrations; neither is runtime-qualified by this source comparison.",
+    paceDiffers: "HeyPace offers local-model and optional external-planner paths. Cyclop One documents Claude-powered desktop automation, plugins and remote integrations. The comparison describes published capabilities.",
   },
   {
     name: "Peepbox",

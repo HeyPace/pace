@@ -6,8 +6,8 @@ the two-track meeting recorder. The ASR/TTS *models* live in
 the plumbing around them.
 
 ## Push-to-talk via CGEvent tap
-- What: A listen-only `CGEvent` tap that detects the ctrl+option push-to-talk chord system-wide, even when Pace has no focus.
-- Why here: An AppKit global monitor misses modifier-only combos while backgrounded; the low-level event tap catches the press reliably so hold-to-talk always works.
+- What: A listen-only `CGEvent` tap watches the right-hand Option key even when Pace has no focus. A short hold threshold lets a tap pass through, and releasing ends capture or cancels a capture that is still waiting.
+- Why here: A modifier-only global gesture needs separate handling for down, hold, release, and recovery. The notch listening state shows when capture actually starts.
 - Where: `GlobalPushToTalkShortcutMonitor.swift` — `GlobalPushToTalkShortcutMonitor` (the notch chat shortcut mirrors it in `GlobalChatShortcutMonitor.swift`).
 - Source: https://developer.apple.com/documentation/coregraphics/cgevent/1454426-tapcreate
 
@@ -49,7 +49,7 @@ the plumbing around them.
 
 ## Segmented audio-file transcription
 - What: Transcribes each meeting turn on-device via WhisperKit for long audio, falling back to Apple Speech (which caps ~1 minute) per segment.
-- Why here: Meetings routinely exceed Apple Speech's limit, so WhisperKit handles the bulk while Apple Speech guarantees a result on any Mac.
+- Why here: Meetings routinely exceed Apple Speech's time limit. Transcribing shorter turns gives the local fallback bounded input and lets the transcript preserve speaker and time information.
 - Where: `PaceAudioFileTranscriber.swift` — `PaceAudioFileTranscriber.transcribeAudioFileSegmented`. WhisperKit itself → see [`new-things.md`](new-things.md).
 - Source: internal (orchestration over WhisperKit + Apple Speech).
 
