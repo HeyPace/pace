@@ -80,7 +80,8 @@ extension PaceActionExecutor {
 
         return PaceActionExecutionObservation(
             toolName: "open_app",
-            summary: "Opened app: \(trimmedApplicationName)"
+            summary: "Opened app: \(trimmedApplicationName)",
+            confirmedAction: launchResult.processIdentifier != nil && launchGeneration == applicationTargetGeneration
         )
     }
 

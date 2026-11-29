@@ -236,7 +236,8 @@ extension PaceActionExecutor {
             remindersSavedThisTurn.insert(key)
             return PaceActionExecutionObservation(
                 toolName: "reminder",
-                summary: "Created reminder: \(reminderRequest.displayTitle)"
+                summary: "Created reminder: \(reminderRequest.displayTitle)",
+                confirmedAction: true
             )
         } catch {
             return PaceActionExecutionObservation(

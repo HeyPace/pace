@@ -124,7 +124,9 @@ extension PaceActionExecutor {
             toolName: "set_value",
             summary: request.target == .selection
                 ? "Replaced selected text."
-                : "Updated focused text value."
+                : "Updated focused text value.",
+            confirmedAction: PaceCompletedTurnCounter.shared.isEnabled
+                && replacementText != originalText && stringValue(of: focusedElement) == replacementText
         )
     }
 
@@ -210,7 +212,9 @@ extension PaceActionExecutor {
 
         return PaceActionExecutionObservation(
             toolName: "edit_selection",
-            summary: "Edited selected text."
+            summary: "Edited selected text.",
+            confirmedAction: PaceCompletedTurnCounter.shared.isEnabled
+                && stringValue(of: focusedElement) == replacementText
         )
     }
 
