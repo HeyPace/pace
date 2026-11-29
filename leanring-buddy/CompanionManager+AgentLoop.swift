@@ -1230,9 +1230,8 @@ extension CompanionManager {
                             fastActionParseResult.executionPlan, screenCaptures: [])
                     }
                     guard isActiveTurn(turnLease) else { return }
-                    confirmedSingleAction =
-                        fastActionParseResult.executionPlan.flattenedActions.count == 1
-                        && toolObservations.count == 1 && toolObservations.first?.confirmedAction == true
+                    confirmedSingleAction = PaceCompletedTurnCounter.isConfirmedSingleAction(
+                        plan: fastActionParseResult.executionPlan, observations: toolObservations)
                     fastPathDispatchSummaryForDebug =
                         toolObservations.isEmpty
                         ? "executed — no observations returned"
@@ -2642,6 +2641,7 @@ extension CompanionManager {
                         fullResponseText = raceWiringResult.fullResponseTextForActionParsing
                         turnFullResponseText = fullResponseText
                         raceLiteWonSpokenText = raceWiringResult.liteWonSpokenText
+                        usedScreenEvidenceForAnswer = raceWiringResult.usedScreenEvidenceForAnswer
                     } else {
                         // ---- Single-planner path (byte-identical to pre-race) ----
                         // 2. Build image labels with the actual screenshot pixel
@@ -3355,15 +3355,13 @@ extension CompanionManager {
                         || (plannerClientForThisTurn.usesStructuredActionOutput && !needsInspectionAnswer)
                     if exitLoop {
                         plannerLoopFinished = true
-                        let answeredFromScreen =
-                            intentPrediction.intent == .screenDescription
-                            && usedScreenEvidenceForAnswer
-                            && actionParseResult.actions.isEmpty
-                            && !spokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        let answeredFromScreen = PaceCompletedTurnCounter.isScreenReply(
+                            intent: intentPrediction.intent, usedScreenEvidence: usedScreenEvidenceForAnswer,
+                            hasActions: !actionParseResult.actions.isEmpty, reply: spokenText)
                         let confirmedSingleAction =
                             isFirstStep
-                            && actionParseResult.executionPlan.flattenedActions.count == 1
-                            && toolObservations.count == 1 && toolObservations.first?.confirmedAction == true
+                            && PaceCompletedTurnCounter.isConfirmedSingleAction(
+                                plan: actionParseResult.executionPlan, observations: toolObservations)
                         completedCoreTurn = answeredFromScreen || confirmedSingleAction
                         if toolObservations.contains(where: \.stopsAgentLoop) {
                             updateActionResultHUD(.completed(observations: toolObservations))
@@ -3590,6 +3588,7 @@ extension CompanionManager {
         let fullResponseTextForActionParsing: String
         let liteWonSpokenText: String?
         let bothPlannersFailed: Bool
+        let usedScreenEvidenceForAnswer: Bool
     }
 
     /// Wave 4: wire the first agent step through `PaceSpeculativePlanner
@@ -3611,6 +3610,7 @@ extension CompanionManager {
     ) async -> PaceFirstStepRaceWiringResult {
         let fullClient = plannerClient
         let liteClient = textOnlyPlannerClient
+        var fullPlannerUsedScreenEvidence = false
 
         // The full path's expensive input prep (VLM + OCR + AX + retrieval)
         // is deferred into this builder so it runs CONCURRENTLY with the
@@ -3657,6 +3657,8 @@ extension CompanionManager {
             }
             let imagesForPlanner: [(data: Data, label: String)] =
                 fullClient.supportsImageInput ? labeledImages : []
+            fullPlannerUsedScreenEvidence =
+                !imagesForPlanner.isEmpty || (!screenCaptures.isEmpty && screenContextPrompt != transcript)
             return PaceChatTurnPart(
                 images: imagesForPlanner,
                 systemPrompt: systemPrompt,
@@ -3730,7 +3732,8 @@ extension CompanionManager {
             return PaceFirstStepRaceWiringResult(
                 fullResponseTextForActionParsing: "",
                 liteWonSpokenText: nil,
-                bothPlannersFailed: true
+                bothPlannersFailed: true,
+                usedScreenEvidenceForAnswer: false
             )
         case .liteWon:
             // Actions (if any) still parse from the full planner's text
@@ -3741,13 +3744,15 @@ extension CompanionManager {
             return PaceFirstStepRaceWiringResult(
                 fullResponseTextForActionParsing: raceResult.fullPlannerResponseText ?? liteRawText,
                 liteWonSpokenText: Self.cleanedSpokenTextForRace(from: liteRawText),
-                bothPlannersFailed: false
+                bothPlannersFailed: false,
+                usedScreenEvidenceForAnswer: false
             )
         case .fullWon, .fullSupersededLite:
             return PaceFirstStepRaceWiringResult(
                 fullResponseTextForActionParsing: raceResult.fullPlannerResponseText ?? "",
                 liteWonSpokenText: nil,
-                bothPlannersFailed: false
+                bothPlannersFailed: false,
+                usedScreenEvidenceForAnswer: fullPlannerUsedScreenEvidence
             )
         }
     }

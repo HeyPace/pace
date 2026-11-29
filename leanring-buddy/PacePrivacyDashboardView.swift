@@ -270,8 +270,10 @@ struct PacePrivacyDashboardView: View {
             .foregroundStyle(DS.Colors.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
             if completedTurns.isEnabled {
-                Text("\(completedTurns.weeklyCount) completed in the last 7 days")
-                    .font(DS.Typography.callout)
+                TimelineView(.everyMinute) { context in
+                    Text("\(completedTurns.countInLastWeek(now: context.date)) completed in the last 7 days")
+                        .font(DS.Typography.callout)
+                }
             }
         }
     }

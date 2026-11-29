@@ -26,6 +26,20 @@ final class PaceCompletedTurnCounter: ObservableObject {
         refresh()
     }
 
+    static func isScreenReply(
+        intent: PaceIntent, usedScreenEvidence: Bool, hasActions: Bool, reply: String
+    ) -> Bool {
+        intent == .screenDescription && usedScreenEvidence && !hasActions
+            && !reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    static func isConfirmedSingleAction(
+        plan: PaceActionExecutionPlan, observations: [PaceActionExecutionObservation]
+    ) -> Bool {
+        plan.flattenedActions.count == 1 && observations.count == 1
+            && observations.first?.confirmedAction == true
+    }
+
     func record(_ turn: PaceTurnLease, now: Date = Date()) {
         guard isEnabled, lastRecordedTurn != turn else { return }
         let today = dayNumber(for: now)
