@@ -25,6 +25,10 @@ jobs:
         run: |
           python3 -B -m unittest discover -s scripts -p 'test_*router*.py'
           python3 -B -m unittest discover -s scripts -p 'test_experiment_jev_planner.py'
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+      - name: Test Pace MCP catalogue over stdio
+        run: uv run --locked --python 3.12 --project mcp python -B -m unittest discover -s mcp -v
 
   # ---------------------------------------------------------------------------
   # macOS app: build + run the Swift Testing / XCTest suite (~1400 tests).
