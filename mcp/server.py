@@ -12,6 +12,7 @@ from mcp.types import ToolAnnotations
 
 RESOURCES = Path(__file__).resolve().parents[1] / "leanring-buddy" / "Resources"
 AUTOMATIONS = RESOURCES / "automations"
+ACTION_REGISTRY = RESOURCES / "v10-actions" / "registry.json"
 AUTOMATION_FIELDS = ("identifier", "name", "description", "category", "requiredPreferences")
 ACTION_FIELDS = ("tool", "kind", "risk", "aliases")
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -30,10 +31,26 @@ def automation_ids() -> list[str]:
     return read_json(AUTOMATIONS / "automation-index.json")["identifiers"]
 
 
-def automation_metadata(identifier: str) -> dict[str, object]:
+def automation_metadata(identifier: str, include_plan: bool = False) -> dict[str, object]:
     record = read_json(AUTOMATIONS / f"{identifier}.json")
     fields = (*AUTOMATION_FIELDS, "invocationPhrases")
-    return {field: record[field] for field in fields}
+    metadata = {field: record[field] for field in fields}
+    if include_plan:
+        registry = read_json(ACTION_REGISTRY)
+        registered_risks = {action["tool"]: action["risk"] for action in registry["actions"]}
+        metadata["actionPlan"] = {
+            "executionMode": record["executionMode"],
+            "schemaVersion": record["schemaVersion"],
+            "actionRegistryVersion": registry["version"],
+            "steps": [
+                [
+                    {"tool": call["tool"], "declaredRisk": registered_risks.get(call["tool"])}
+                    for call in step["toolCalls"]
+                ]
+                for step in record["steps"]
+            ],
+        }
+    return metadata
 
 
 @server.tool(annotations=READ_ONLY, structured_output=True)
@@ -53,18 +70,22 @@ def pace_list_builtin_automations(category: str = "") -> dict[str, object]:
 
 
 @server.tool(annotations=READ_ONLY, structured_output=True)
-def pace_get_builtin_automation(identifier: str) -> dict[str, object]:
-    """Get the description, requirements and spoken phrases for one built-in automation."""
+def pace_get_builtin_automation(identifier: str, include_plan: bool = False) -> dict[str, object]:
+    """Get a bundled automation's description, preferences and spoken phrases.
+
+    Set include_plan to inspect its ordered registered tools and declared risks.
+    Pace evaluates approvals and preferences when an automation runs in the app.
+    """
     if identifier not in automation_ids():
         raise ToolError("No bundled automation matches that identifier.")
-    return {"automation": automation_metadata(identifier)}
+    return {"automation": automation_metadata(identifier, include_plan)}
 
 
 @server.tool(annotations=READ_ONLY, structured_output=True)
 def pace_list_builtin_actions(risk: str = "") -> dict[str, object]:
     """List action names, aliases and risk classifications from the registered planner catalogue."""
     risk = risk.strip().casefold()
-    records = read_json(RESOURCES / "v10-actions" / "registry.json")["actions"]
+    records = read_json(ACTION_REGISTRY)["actions"]
     return {
         "riskLevels": sorted({record["risk"] for record in records}),
         "actions": [
