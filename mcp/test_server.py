@@ -40,6 +40,7 @@ class PaceCatalogueTests(unittest.IsolatedAsyncioTestCase):
                 automation = detail.structured_content["automation"]
                 self.assertIn("show today's schedule", automation["invocationPhrases"])
                 self.assertNotIn("steps", automation)
+                self.assertNotIn("actionPlan", automation)
 
                 actions = await client.call_tool("pace_list_builtin_actions", {"risk": "readonly"})
                 self.assertFalse(actions.is_error, actions.content)
@@ -47,6 +48,31 @@ class PaceCatalogueTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(any(entry["tool"] == "calendar" for entry in entries))
                 self.assertTrue(all(entry["risk"] == "readOnly" for entry in entries))
                 self.assertTrue(all("schemaExample" not in entry for entry in entries))
+
+                planned = await client.call_tool("pace_get_builtin_automation", {
+                    "identifier": "today-schedule", "include_plan": True,
+                })
+                self.assertFalse(planned.is_error, planned.content)
+                self.assertEqual(planned.structured_content["automation"]["actionPlan"], {
+                    "executionMode": "deterministicLocal",
+                    "schemaVersion": 1,
+                    "actionRegistryVersion": 1,
+                    "steps": [[{"tool": "calendar", "declaredRisk": "readOnly"}]],
+                })
+
+                sequence = await client.call_tool("pace_get_builtin_automation", {
+                    "identifier": "pause-music-and-lower-volume", "include_plan": True,
+                })
+                self.assertFalse(sequence.is_error, sequence.content)
+                plan = sequence.structured_content["automation"]["actionPlan"]
+                self.assertEqual(
+                    [action["tool"] for step in plan["steps"] for action in step],
+                    ["music", "volume"],
+                )
+                self.assertTrue(all(
+                    set(action) == {"tool", "declaredRisk"}
+                    for step in plan["steps"] for action in step
+                ))
 
                 invalid = await client.call_tool(
                     "pace_get_builtin_automation", {"identifier": "../../private"},
