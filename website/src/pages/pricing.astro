@@ -1,4 +1,7 @@
 ---
+import commandCenter from "../assets/command-center-960.webp";
+import { checkoutText, paceBundlePrice, tiers } from "../config/pricing-content";
+import { canonicalPublicPagePath } from "../config/public-surfaces";
 import { fragment } from "../config/source-fragments";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Nav from "../components/Nav.astro";
@@ -7,53 +10,35 @@ import ScrollProgress from "../components/ScrollProgress.astro";
 import MouseSpotlight from "../components/MouseSpotlight.astro";
 import CursorFollower from "../components/CursorFollower.astro";
 import PageEnhancements from "../components/PageEnhancements.astro";
-import { paceCheckoutURL, paceCheckoutIsMailto, studioInterestURL } from "../config/commerce";
 
 const description =
   "Pace pricing — a free Apple Foundation Models preview, a $29 one-time purchase, and a clearly marked planned Studio option.";
 
-// Tier data sourced from PROJECT_STATUS.md "Pricing posture (landing)":
-//   Try (free) / Pace ($29 one-time) / Studio ($5/mo Composio routing).
-// Do NOT invent prices — every value below is anchored to that line.
-import { tiers, checkoutText } from "../config/pricing-content";
-
-// Product + Offer JSON-LD includes only options available today. Studio is
-// deliberately excluded until the hosted service is actually available.
+const pathname = "/pricing";
 const siteOrigin = Astro.site ?? "https://heypace.app";
+const pricingURL = new URL(canonicalPublicPagePath(pathname), siteOrigin).toString();
+
+// The Product represents the local model bundle sold on this page.
 const productSchema = {
   "@context": "https://schema.org",
   "@type": "Product",
-  name: "HeyPace",
+  name: "HeyPace local model bundle",
   description:
-    "On-device macOS voice agent that reads your screen and acts with local context. Try the current preview free or buy Pace for $29 once.",
+    "HeyPace for macOS with bundled local models for planning, screen reading, and speech.",
   brand: { "@type": "Brand", name: "HeyPace" },
-  url: new URL("/pricing", siteOrigin).toString(),
-  offers: [
-    {
-      "@type": "Offer",
-      name: "Try",
-      price: "0.00",
-      priceCurrency: "USD",
-      availability: "https://schema.org/InStock",
-      description:
-        "Free tier — runs against Apple Foundation Models. No cost, full app.",
-      url: new URL("/download", siteOrigin).toString(),
-    },
-    {
-      "@type": "Offer",
-      name: "Pace",
-      price: "29.00",
-      priceCurrency: "USD",
-      availability: "https://schema.org/InStock",
-      description:
-        "One-time $29 current bundled local model stack (Qwen3-4B planner, VLM, and TTS), with manual terms confirmed before payment.",
-      url: new URL("/pricing", siteOrigin).toString(),
-    },
-  ],
+  image: new URL(commandCenter.src, siteOrigin).toString(),
+  url: pricingURL,
+  offers: {
+    "@type": "Offer",
+    price: paceBundlePrice,
+    priceCurrency: "USD",
+    availability: "https://schema.org/InStock",
+    url: pricingURL,
+  },
 };
 ---
 
-<BaseLayout title="Pricing — Pace" description={description} pathname="/pricing">
+<BaseLayout title="Pricing — Pace" description={description} pathname={pathname}>
   <ScrollProgress />
   <MouseSpotlight />
   <CursorFollower />

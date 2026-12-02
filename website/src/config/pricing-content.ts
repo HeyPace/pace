@@ -1,4 +1,6 @@
 import { paceCheckoutURL, paceCheckoutIsMailto, studioInterestURL } from "./commerce";
+export const paceBundlePrice = 29;
+
 export const tiers = [
   {
     name: "Try",
@@ -24,11 +26,11 @@ export const tiers = [
   },
   {
     name: "Pace",
-    price: "$29",
+    price: `$${paceBundlePrice}`,
     cadence: "one-time",
     blurb:
       "The current bundled local model stack — Qwen3-4B planner, Qwen3-VL-4B vision, Qwen3 TTS, and Kokoro-82M sidecar — running on your Mac without LM Studio.",
-    cta: { label: paceCheckoutIsMailto ? "Email to buy Pace — $29" : "Buy Pace — $29", href: paceCheckoutURL },
+    cta: { label: `${paceCheckoutIsMailto ? "Email to buy Pace" : "Buy Pace"} — $${paceBundlePrice}`, href: paceCheckoutURL },
     features: [
       "Everything in Try, plus:",
       "Bundled MLX planner (Qwen3-4B) — no external install",
