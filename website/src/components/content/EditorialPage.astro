@@ -10,11 +10,21 @@ interface Props {
 }
 
 const { content } = Astro.props;
+const publishedDate = content.datePublished;
+const publishedLabel = publishedDate
+  ? new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(publishedDate))
+  : undefined;
 const canonical = `https://heypace.app${content.path}`;
 const jsonLd = {
   '@context': 'https://schema.org',
   '@graph': [
-    { '@type': content.schema[0] ?? 'TechArticle', headline: content.title, description: content.description, url: canonical },
+    {
+      '@type': content.schema[0] ?? 'TechArticle',
+      headline: content.title,
+      description: content.description,
+      url: canonical,
+      ...(publishedDate ? { datePublished: publishedDate } : {}),
+    },
     {
       '@type': 'BreadcrumbList',
       itemListElement: [
@@ -37,6 +47,7 @@ const jsonLd = {
         <p class="mt-8 font-mono text-xs uppercase tracking-widest text-[var(--color-accent)]">On-device field guide</p>
         <h1 class="pace-display mt-5 max-w-3xl text-4xl text-white md:text-6xl">{content.title}</h1>
         <p class="mt-7 max-w-2xl text-lg leading-8 text-[var(--color-text-secondary)]">{content.description}</p>
+        {publishedDate && <p class="mt-4 text-sm text-[var(--color-text-muted)]">Published <time datetime={publishedDate}>{publishedLabel}</time></p>}
       </header>
 
       <article class="education-body mt-12" set:html={content.html} />
