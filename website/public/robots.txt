@@ -158,5 +158,4 @@ Allow: /api/ai$
 Allow: /api/md
 
 Sitemap: https://heypace.app/sitemap.xml
-Sitemap: https://heypace.app/docs/sitemap.xml
 # Keep in sync with /ai.txt and /llms.txt.
