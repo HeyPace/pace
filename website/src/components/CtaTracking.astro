@@ -4,7 +4,7 @@
         if (!(target instanceof Element)) return;
 
         const link = target.closest("a[href]");
-        if (!(link instanceof HTMLAnchorElement)) return;
+        if (!(link instanceof HTMLAnchorElement) || link.hash === "#first-prompt") return;
 
         const destination = new URL(link.href, window.location.href);
         let eventName;

@@ -117,3 +117,26 @@ for (const path of [
 console.log(
   'PASS actual Pages middleware with emitted assets: suffix/direct/negotiation, quality, HEAD/CORS, private misses, credential stripping, discovery.'
 );
+
+// Copying is optional. Only the first successful copy counts, never the prompt itself.
+const { firstPromptHandler } = await import('../src/lib/first-prompt.mjs');
+const download = await (await request('/download/')).text();
+const textContent = download.match(/<p id="pace-example"[^>]*>([^<]+)<\/p>/)?.[1].trim();
+assert.ok(textContent);
+assert.ok((await (await request('/download.md')).text()).includes(textContent));
+const events = [];
+const button = {};
+const clipboard = { async writeText() { throw new Error('denied'); } };
+const copy = firstPromptHandler({ textContent }, button, {
+  navigator: { clipboard },
+  appHealth: { track: (...args) => events.push(args) },
+});
+await copy();
+assert.match(button.textContent, /Select and copy/);
+assert.equal(events.length, 0);
+const copies = [];
+clipboard.writeText = async (text) => copies.push(text);
+await copy();
+await copy();
+assert.deepEqual(copies, [textContent, textContent]);
+assert.deepEqual(events, [['pace_first_prompt_copied']]);
