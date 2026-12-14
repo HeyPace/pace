@@ -112,5 +112,20 @@ const releasesPageURL = releaseInfo.releasesPageURL;
     </div>
   </main>
 
+  <script>
+    import { firstPromptHandler } from "../lib/first-prompt.mjs";
+
+    const sample = document.getElementById("pace-example");
+    if (sample && navigator.clipboard?.writeText) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "pace-cta-secondary text-sm cursor-pointer";
+      button.textContent = "Copy sample prompt";
+      button.setAttribute("aria-live", "polite");
+      button.addEventListener("click", firstPromptHandler(sample, button, window));
+      sample.after(button);
+    }
+  </script>
+
   <Footer slot="footer-navigation" />
 </BaseLayout>
