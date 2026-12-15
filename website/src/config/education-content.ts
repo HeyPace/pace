@@ -3,6 +3,7 @@ export interface EditorialContent {
   description: string;
   path: string;
   intent: string;
+  datePublished?: string;
   schema: string[];
   internalLinks: string[];
   markdown: string;
@@ -115,6 +116,7 @@ export const educationContent: Record<string, EditorialContent> = {
     "title": "Troubleshoot an on-device Mac voice assistant",
     "description": "Find the failing stage of a Mac voice assistant: text planning, capture, transcript, speech output or actions. Includes stop conditions and local-provider caveats.",
     "path": "/on-device-mac-voice-control-privacy",
+    "datePublished": "2026-09-20",
     "intent": "technical explainer for privacy-conscious users evaluating how local Mac voice assistants control desktop actions",
     "schema": [
       "TechArticle",
@@ -135,6 +137,7 @@ export const educationContent: Record<string, EditorialContent> = {
     "title": "Local vs cloud Mac voice assistants: a practical checklist",
     "description": "Compare Mac voice assistants with six practical checks for speech, screen context, offline use, credentials, audit logs and action safety. Includes HeyPace source links.",
     "path": "/local-vs-cloud-voice-agents-macos-checklist",
+    "datePublished": "2026-09-20",
     "intent": "evaluation checklist for security-minded buyers comparing local and cloud macOS voice agents",
     "schema": [
       "TechArticle",
@@ -156,6 +159,7 @@ export const educationContent: Record<string, EditorialContent> = {
     "title": "Test screen context before approving Mac actions",
     "description": "Test stale and wrong-window answers with two synthetic documents before giving a screen-aware Mac assistant permission to act.",
     "path": "/screen-aware-mac-assistants-vision-planning-approval",
+    "datePublished": "2026-09-20",
     "intent": "technical explainer on how screen-aware Mac assistants capture local context and gate desktop actions",
     "schema": [
       "TechArticle",
