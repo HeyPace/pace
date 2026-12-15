@@ -7,6 +7,7 @@ export async function checkCtaNavigation(html) {
     .map((match) => match[1]).filter((body) => body.includes('pace_pricing_cta_clicked'));
   assert.equal(scripts.length, 1);
   const pricing = 'https://heypace.app/pricing';
+  const release = 'https://github.com/HeyPace/pace/releases/download/test.dmg';
   const click = 'pace_pricing_cta_clicked';
 
   function run({ handoff = () => true, flush, target, download, modifiers } = {}) {
@@ -21,7 +22,7 @@ export async function checkCtaNavigation(html) {
       flush() { calls.push('fetch'); return flush?.(); },
     };
     class Anchor {
-      href = download ? 'https://github.com/HeyPace/pace/releases/download/test.dmg' : pricing;
+      href = download || pricing;
       target = target;
       closest() { return this; }
       hasAttribute(name) { return download && ['download', 'data-pace-release-download'].includes(name); }
@@ -62,7 +63,9 @@ export async function checkCtaNavigation(html) {
   // One tracked click and one normal delivery, never both beacon and fetch.
   await expectCalls({ modifiers: { detail: 1 } }, [click, 'prevent', 'beacon', pricing]);
   await expectCalls({ modifiers: { detail: 0 } }, [click, 'prevent', 'beacon', pricing]);
-  await expectCalls({ download: true }, ['pace_release_download_clicked', 'fetch']);
+  await expectCalls({ download: release }, ['pace_release_download_clicked', 'prevent', 'fetch', release]);
+  await expectCalls({ download: 'https://heypace.app/file.dmg' }, ['pace_release_download_clicked', 'fetch']);
+  await expectCalls({ download: release, modifiers: { metaKey: true } }, ['pace_release_download_clicked']);
   await expectCalls({ target: '_blank' }, [click]);
   for (const modifiers of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }])
     await expectCalls({ modifiers }, [click]);

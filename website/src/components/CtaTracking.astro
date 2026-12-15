@@ -47,9 +47,8 @@
             // Delivery is best effort.
           }
         };
-        // A download may leave this page open. Keep native behavior and start
-        // one ordinary keepalive request without delaying the click.
-        if (link.hasAttribute("download")) return flush();
+        const download = link.hasAttribute("download");
+        if (download && destination.origin === window.location.origin) return flush();
 
         event.preventDefault();
         let navigated = false;
@@ -60,11 +59,15 @@
           window.location.assign(destination.href);
         };
         const timeout = setTimeout(navigateOnce, 200);
+        // GitHub may return an attachment (page stays open) or an HTML page.
+        // Use one acknowledged keepalive for it, avoiding a later beacon retry.
         let handedOff = false;
-        try {
-          handedOff = await tracker.flushForNavigation?.();
-        } catch {
-          // A refused or unavailable beacon can fall back to keepalive.
+        if (!download) {
+          try {
+            handedOff = await tracker.flushForNavigation?.();
+          } catch {
+            // A refused or unavailable beacon can fall back to keepalive.
+          }
         }
         if (!handedOff && !navigated) await flush();
         navigateOnce();
