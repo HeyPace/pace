@@ -216,8 +216,8 @@
       "blocks": [
         {
           "type": "cta",
-          "title": "try it free. *$29 once* for the local stack.",
-          "lede": "The free preview uses Apple Foundation Models on macOS 26. The one-time purchase covers the current release and bundled local models. Payment, delivery, support, included updates, and any refund terms are confirmed before payment through the manual email path.",
+          "title": "try it free. *$29 once* for the optional bundle.",
+          "lede": "The free preview includes local model controls in Settings → Models. The optional purchase covers the current release and its local model bundle. Confirm the contents, delivery, support, included updates and any refund terms by email before paying.",
           "primary": {
             "label": "download the free preview",
             "href": "/download"
