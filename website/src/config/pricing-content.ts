@@ -7,12 +7,12 @@ export const tiers = [
     price: "Free",
     cadence: "",
     blurb:
-      "Use Apple Foundation Models on a compatible Mac. Start by typing a screen question, trying a desktop action, or recording local meeting notes.",
+      "Start with Apple Foundation Models on a compatible Mac. The free preview already includes local model controls in Settings → Models.",
     cta: { label: "Download Pace", href: "/download" },
     features: [
       "Apple Foundation Models planner (in-process, zero install)",
       "Push-to-talk voice loop with on-device ASR + TTS",
-      "Optional local VLM screen reading (LM Studio)",
+      "Local vision controls and optional LM Studio connection",
       "Action executor — clicks, typing, app/URL opens, calendar, reminders",
       "Meeting notes (pinned local, on-device synthesis)",
       "Thread + episodic memory, screen-watch & app-usage journals",
@@ -20,7 +20,7 @@ export const tiers = [
       "MCP stdio tool bridge (you host the servers)",
     ],
     limits: [
-      "No bundled Pace-tuned local model — uses Apple FM or your own LM Studio",
+      "Optional models download separately from the app",
       "Apple Intelligence and macOS 26 required for Apple Foundation Models",
     ],
   },
@@ -29,20 +29,18 @@ export const tiers = [
     price: `$${paceBundlePrice}`,
     cadence: "one-time",
     blurb:
-      "The current bundled local model stack — Qwen3-4B planner, Qwen3-VL-4B vision, Qwen3 TTS, and Kokoro-82M sidecar — running on your Mac without LM Studio.",
+      "The one-time purchase supports the current release and its local model bundle. Email before paying to confirm any differences from the preview, delivery and payment details.",
     cta: { label: `${paceCheckoutIsMailto ? "Email to buy Pace" : "Buy Pace"} — $${paceBundlePrice}`, href: paceCheckoutURL },
     features: [
-      "Everything in Try, plus:",
-      "Bundled MLX planner (Qwen3-4B) — no external install",
-      "Bundled MLX-VLM (Qwen3-VL-4B) for screen reading",
-      "Bundled Qwen3 TTS + Kokoro-82M sidecar",
+      "Qwen3-4B planner via MLX, without LM Studio",
+      "Qwen3-VL-4B for screen reading",
+      "Experimental Qwen3 text-to-speech and Kokoro-82M sidecar",
       "WhisperKit ASR scaffold (opt-in)",
       "Sparkle app-update support",
-      "Purchase terms confirmed before payment",
     ],
     limits: [
       "Apple Silicon and macOS 26 or later. The local model bundle requires at least 16 GB RAM (32 GB for bf16).",
-      "~8 GB one-time model download into HuggingFace cache",
+      "Model downloads are separate from the installer. Allow about 8 GB for the bf16 planner, 2.5 GB for vision and 250 MB for embeddings. Qwen3 speech assets can exceed 1 GB.",
     ],
   },
   {
@@ -66,4 +64,6 @@ export const tiers = [
   },
 ];
 
-export const checkoutText = paceCheckoutIsMailto ? "Pace is paid, but checkout is manual today. Email confirms the payment method and delivery before any money changes hands." : "The configured hosted checkout is live.";
+export const checkoutText = paceCheckoutIsMailto
+  ? `Email ${paceCheckoutURL.slice("mailto:".length).split("?")[0]} with your Mac model to confirm the details before paying. Opening the email does not place an order.`
+  : "The configured hosted checkout is live.";
