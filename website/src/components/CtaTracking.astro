@@ -1,5 +1,6 @@
     <script is:inline>
-      document.addEventListener("click", (event) => {
+      document.addEventListener("click", async (event) => {
+        if (event.defaultPrevented) return;
         const target = event.target;
         if (!(target instanceof Element)) return;
 
@@ -22,20 +23,50 @@
         const tracker = window.appHealth;
         if (!eventName || !tracker) return;
 
-        tracker.track(eventName);
+        try {
+          tracker.track(eventName);
+        } catch {
+          return; // Leave navigation to the browser if tracking fails.
+        }
 
         const modifiedClick =
           event instanceof MouseEvent &&
           (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
-        const opensAnotherTab = link.target === "_blank";
+        const otherTarget = link.target && link.target.toLowerCase() !== "_self";
         const staysOnThisDocument =
           destination.origin === window.location.origin &&
           destination.pathname === window.location.pathname &&
           destination.search === window.location.search;
 
-        if (modifiedClick || opensAnotherTab || staysOnThisDocument) return;
+        if (modifiedClick || otherTarget || staysOnThisDocument || !event.cancelable) return;
+
+        const flush = async () => {
+          try {
+            await tracker.flush?.();
+          } catch {
+            // Delivery is best effort.
+          }
+        };
+        // A download may leave this page open. Keep native behavior and start
+        // one ordinary keepalive request without delaying the click.
+        if (link.hasAttribute("download")) return flush();
 
         event.preventDefault();
-        tracker.flush().finally(() => window.location.assign(link.href));
+        let navigated = false;
+        const navigateOnce = () => {
+          if (navigated) return;
+          navigated = true;
+          clearTimeout(timeout);
+          window.location.assign(destination.href);
+        };
+        const timeout = setTimeout(navigateOnce, 200);
+        let handedOff = false;
+        try {
+          handedOff = await tracker.flushForNavigation?.();
+        } catch {
+          // A refused or unavailable beacon can fall back to keepalive.
+        }
+        if (!handedOff && !navigated) await flush();
+        navigateOnce();
       });
     </script>

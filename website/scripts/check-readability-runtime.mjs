@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { onRequest } from '../functions/_middleware.ts';
+import { checkCtaNavigation } from './check-cta-navigation.mjs';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const origin = 'https://heypace.app';
@@ -121,6 +122,7 @@ console.log(
 // Copying is optional. Only the first successful copy counts, never the prompt itself.
 const { firstPromptHandler } = await import('../src/lib/first-prompt.mjs');
 const download = await (await request('/download/')).text();
+await checkCtaNavigation(download);
 const textContent = download.match(/<p id="pace-example"[^>]*>([^<]+)<\/p>/)?.[1].trim();
 assert.ok(textContent);
 assert.ok((await (await request('/download.md')).text()).includes(textContent));
