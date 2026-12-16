@@ -4,7 +4,13 @@ export function firstPromptHandler(sample, button, browser) {
     try {
       await browser.navigator.clipboard.writeText(sample.textContent.trim());
     } catch {
-      button.textContent = "Select and copy the sample above";
+      const selection = browser.getSelection?.();
+      if (selection) {
+        selection.selectAllChildren(sample);
+      }
+      button.textContent = selection?.toString().trim() === sample.textContent.trim()
+        ? "Selected · Use Copy"
+        : "Select and copy the sample above";
       return;
     }
     button.textContent = "Copied · Paste into Pace";

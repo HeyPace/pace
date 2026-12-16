@@ -54,7 +54,7 @@ const releasesPageURL = releaseInfo.releasesPageURL;
               </div>
             </div>
 
-<Fragment set:html={fragment("download-offer")} />
+<Fragment set:html={fragment("download-offer", { promptLink: "#first-prompt" })} />
           </div>
         )
       }
@@ -116,7 +116,7 @@ const releasesPageURL = releaseInfo.releasesPageURL;
     import { firstPromptHandler } from "../lib/first-prompt.mjs";
 
     const sample = document.getElementById("pace-example");
-    if (sample && navigator.clipboard?.writeText) {
+    if (sample) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "pace-cta-secondary text-sm cursor-pointer";
