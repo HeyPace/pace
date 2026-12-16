@@ -125,7 +125,20 @@ const download = await (await request('/download/')).text();
 await checkCtaNavigation(download);
 const textContent = download.match(/<p id="pace-example"[^>]*>([^<]+)<\/p>/)?.[1].trim();
 assert.ok(textContent);
-assert.ok((await (await request('/download.md')).text()).includes(textContent));
+const downloadMarkdown = await (await request('/download.md')).text();
+assert.ok(downloadMarkdown.includes(textContent));
+assert.match(downloadMarkdown, /https:\/\/heypace\.app\/download\/#first-prompt/);
+assert.equal(download.match(/id="first-prompt"/g)?.length, 1);
+const promptLink = download.indexOf('href="#first-prompt"');
+assert.ok(download.includes('data-pace-release-download') && promptLink > download.indexOf('data-pace-release-download'));
+assert.ok(promptLink < download.indexOf('href="/pricing"', promptLink));
+for (const text of [download, downloadMarkdown]) {
+  const normalized = text.replace(/<[^>]+>/g, '').replaceAll('**', '').replace(/\s+/g, ' ');
+  for (const instruction of ['Continue for now', 'Run request', 'Allow mic', 'Allow speech',
+    'Finish recording', 'Right Option also requires Accessibility']) {
+    assert.ok(normalized.includes(instruction), instruction);
+  }
+}
 const events = [];
 const button = {};
 const clipboard = { async writeText() { throw new Error('denied'); } };
@@ -142,3 +155,20 @@ await copy();
 await copy();
 assert.deepEqual(copies, [textContent, textContent]);
 assert.deepEqual(events, [['pace_first_prompt_copied']]);
+
+// Without clipboard access the keyboard user can still use the system Copy command.
+const sample = { textContent };
+let selected;
+const selection = {
+  selectAllChildren(node) { selected = node; },
+  toString() { return selected.textContent; },
+};
+for (const navigator of [{}, { clipboard: { async writeText() { throw new Error('denied'); } } }]) {
+  selected = undefined;
+  await firstPromptHandler(sample, button, {
+    navigator, getSelection: () => selection,
+    appHealth: { track() { assert.fail('Selection is not a successful clipboard write'); } },
+  })();
+  assert.equal(selected, sample);
+  assert.match(button.textContent, /Selected/);
+}
