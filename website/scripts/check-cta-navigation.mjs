@@ -10,10 +10,10 @@ export async function checkCtaNavigation(html) {
   const release = 'https://github.com/HeyPace/pace/releases/download/test.dmg';
   const click = 'pace_pricing_cta_clicked';
 
-  function run({ handoff = () => true, flush, target, download, modifiers } = {}) {
+  function run({ handoff = () => true, flush, target, download, modifiers, email, intent, repeat = 1 } = {}) {
     const calls = [];
     const tracker = {
-      track(name) { calls.push(name); },
+      track(name, ...extra) { assert.equal(extra.length, 0); calls.push(name); },
       flushForNavigation: handoff && function () {
         assert.equal(this, tracker);
         calls.push('beacon');
@@ -22,7 +22,8 @@ export async function checkCtaNavigation(html) {
       flush() { calls.push('fetch'); return flush?.(); },
     };
     class Anchor {
-      href = download || pricing;
+      href = email || download || pricing;
+      dataset = { paceEmail: intent };
       target = target;
       closest() { return this; }
       hasAttribute(name) { return download && ['download', 'data-pace-release-download'].includes(name); }
@@ -51,7 +52,7 @@ export async function checkCtaNavigation(html) {
       },
       clearTimeout(id) { assert.equal(id, 1); deadline = undefined; },
     });
-    const done = listener(Object.assign(new MouseEvent(), modifiers));
+    const done = Promise.all(Array.from({ length: repeat }, () => listener(Object.assign(new MouseEvent(), modifiers))));
     return { done, calls, expire: () => deadline() };
   }
 
@@ -60,6 +61,14 @@ export async function checkCtaNavigation(html) {
     await done;
     assert.deepEqual(calls, expected);
   }
+  // Native mailto handoff stays synchronous. Never track the address or message.
+  const email = 'mailto:person@example.test?subject=private';
+  await expectCalls({ email, intent: 'purchase', repeat: 3 }, ['pace_purchase_email_clicked']);
+  await expectCalls({ email, intent: 'studio', repeat: 2 }, ['pace_studio_email_clicked']);
+  await expectCalls({ email }, []);
+  await expectCalls({ email, intent: 'unknown' }, []);
+  await expectCalls({ email, intent: 'purchase', modifiers: { defaultPrevented: true } }, []);
+  await expectCalls({ email: 'https://example.test/pay', intent: 'purchase' }, []);
   // One tracked click and one normal delivery, never both beacon and fetch.
   await expectCalls({ modifiers: { detail: 1 } }, [click, 'prevent', 'beacon', pricing]);
   await expectCalls({ modifiers: { detail: 0 } }, [click, 'prevent', 'beacon', pricing]);

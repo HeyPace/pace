@@ -30,7 +30,7 @@ export const tiers = [
     cadence: "one-time",
     blurb:
       "The one-time purchase supports the current release and its local model bundle. Email before paying to confirm any differences from the preview, delivery and payment details.",
-    cta: { label: `${paceCheckoutIsMailto ? "Email to buy Pace" : "Buy Pace"} — $${paceBundlePrice}`, href: paceCheckoutURL },
+    cta: { label: `${paceCheckoutIsMailto ? "Email to buy Pace" : "Buy Pace"} — $${paceBundlePrice}`, href: paceCheckoutURL, email: paceCheckoutIsMailto ? "purchase" : undefined },
     features: [
       "Qwen3-4B planner via MLX, without LM Studio",
       "Qwen3-VL-4B for screen reading",
@@ -49,7 +49,7 @@ export const tiers = [
     cadence: "/month",
     blurb:
       "A proposed managed-routing convenience for people who do not want to configure Composio themselves. It is not available for purchase yet.",
-    cta: { label: "Get Studio updates", href: studioInterestURL },
+    cta: { label: "Get Studio updates", href: studioInterestURL, email: "studio" },
     features: [
       "Everything in Pace, plus:",
       "Planned managed Composio routing",

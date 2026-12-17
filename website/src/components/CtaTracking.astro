@@ -1,4 +1,5 @@
     <script is:inline>
+      const paceEmailClicks = new Set();
       document.addEventListener("click", async (event) => {
         if (event.defaultPrevented) return;
         const target = event.target;
@@ -8,6 +9,21 @@
         if (!(link instanceof HTMLAnchorElement) || link.hash === "#first-prompt") return;
 
         const destination = new URL(link.href, window.location.href);
+        if (destination.protocol === "mailto:") {
+          // Leave mailto activation to the browser. Only record intent once per offer per page.
+          const intent = link.dataset.paceEmail;
+          if (intent !== "purchase" && intent !== "studio") return;
+          if (!window.appHealth || paceEmailClicks.has(intent)) return;
+          try {
+            window.appHealth.track(intent === "purchase"
+              ? "pace_purchase_email_clicked"
+              : "pace_studio_email_clicked");
+            paceEmailClicks.add(intent);
+          } catch {
+            // Tracking is optional.
+          }
+          return;
+        }
         let eventName;
 
         if (link.hasAttribute("data-pace-release-download")) {
