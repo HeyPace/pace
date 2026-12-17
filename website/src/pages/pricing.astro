@@ -77,11 +77,21 @@ const productSchema = {
 
               <a
                 href={tier.cta.href}
+                data-pace-email={tier.cta.email}
                 class={tier.name === "Pace" ? "pace-cta-primary text-sm mb-6" : "pace-cta-secondary text-sm mb-6"}
               >
                 {tier.cta.label}
                 <span aria-hidden="true">→</span>
               </a>
+              {tier.cta.email && (
+                <p class="text-sm leading-relaxed text-[var(--color-text-secondary)] -mt-2 mb-6">
+                  Using webmail? Send to{" "}
+                  <span class="select-all [overflow-wrap:anywhere] text-white">{new URL(tier.cta.href).pathname}</span>
+                  {" "}with the subject{" "}
+                  <span class="select-all text-white">{new URL(tier.cta.href).searchParams.get("subject")}</span>.
+                  {tier.cta.email === "purchase" && " Include your Mac model."}
+                </p>
+              )}
 
               <div class="border-t border-[var(--color-border-subtle)] pt-5 mb-5">
                 <p class="text-xs font-mono uppercase tracking-widest text-[var(--color-text-muted)] mb-3">
