@@ -5,13 +5,16 @@ description: Index of Pace documentation — the on-device macOS menu-bar voice 
 
 ## Pace documentation
 
+On an Apple Silicon Mac running macOS 26 or later, [download the free Pace preview](https://heypace.app/download/)
+and [try a typed request](https://heypace.app/download/#first-prompt).
+Explore [what you can do in the public preview](product/capabilities.md).
+
 This is the canonical documentation index for **Pace** — the on-device macOS
 menu-bar voice agent. Markdown committed to this repository is the source of
 truth. [Blume](https://github.com/HeyPace/pace/blob/main/blume.config.ts) renders it as a searchable site; it is the
 presentation layer, not the truth.
 
 Agent instructions live in the [repository AGENTS.md](https://github.com/HeyPace/pace/blob/main/AGENTS.md) (concise bootloader).
-Start with [what you can do in the public preview](product/capabilities.md).
 See [PROJECT_STATUS.md](https://github.com/HeyPace/pace/blob/main/PROJECT_STATUS.md)
 for release availability and project history.
 
