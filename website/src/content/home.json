@@ -217,7 +217,7 @@
         {
           "type": "cta",
           "title": "try it free. *$29 once* for the optional bundle.",
-          "lede": "The free preview includes local model controls in Settings → Models. The optional purchase covers the current release and its local model bundle. Confirm the contents, delivery, support, included updates and any refund terms by email before paying.",
+          "lede": "Try the MLX planner free in Settings → Advanced → Models on this Mac. Thinking about the $29 bundle? Email us to confirm what it adds, how you’ll receive it and which support, updates and refund terms apply.",
           "primary": {
             "label": "download the free preview",
             "href": "/download"
@@ -259,7 +259,7 @@
             },
             {
               "q": "Do I need LM Studio?",
-              "a": "No. The public preview supports Apple Foundation Models on compatible Macs. LM Studio is an optional way to run larger models locally."
+              "a": "No. On a compatible Mac with Apple Intelligence enabled, open Pace Settings, click Manage next to the planner, then choose Change planning provider → Apple Foundation Models. You can also run the MLX planner inside Pace after downloading its model."
             },
             {
               "q": "How does pricing work?",
