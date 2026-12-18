@@ -7,7 +7,7 @@ export const tiers = [
     price: "Free",
     cadence: "",
     blurb:
-      "Start with Apple Foundation Models on a compatible Mac. The free preview already includes local model controls in Settings → Models.",
+      "Use Apple Foundation Models on a compatible Mac or try the MLX planner in Settings → Advanced → Models on this Mac.",
     cta: { label: "Download Pace", href: "/download" },
     features: [
       "Apple Foundation Models planner (in-process, zero install)",
@@ -29,13 +29,13 @@ export const tiers = [
     price: `$${paceBundlePrice}`,
     cadence: "one-time",
     blurb:
-      "The one-time purchase supports the current release and its local model bundle. Email before paying to confirm any differences from the preview, delivery and payment details.",
+      "The free preview already lets you select the MLX planner and switch to Fast mode. Email us with your Mac model to confirm what the bundle adds and how you’ll receive it.",
     cta: { label: `${paceCheckoutIsMailto ? "Email to buy Pace" : "Buy Pace"} — $${paceBundlePrice}`, href: paceCheckoutURL, email: paceCheckoutIsMailto ? "purchase" : undefined },
     features: [
       "Qwen3-4B planner via MLX, without LM Studio",
       "Qwen3-VL-4B for screen reading",
       "Experimental Qwen3 text-to-speech and Kokoro-82M sidecar",
-      "WhisperKit ASR scaffold (opt-in)",
+      "WhisperKit transcription with Apple Speech fallback when the model is unavailable",
       "Sparkle app-update support",
     ],
     limits: [
