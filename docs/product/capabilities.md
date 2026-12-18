@@ -3,8 +3,12 @@
 ## Start with the public preview
 
 [Pace 0.3.21](https://github.com/HeyPace/pace/releases/tag/v0.3.21) is available
-for Apple Silicon Macs on macOS 26 or later. Open Pace from the menu bar and
-type into the notch. Grant Microphone access to hold **Right Option** and
+for Apple Silicon Macs on macOS 26 or later.
+[Download the free preview](https://heypace.app/download/) and
+[try the sample request](https://heypace.app/download/#first-prompt) during setup.
+
+After setup, open Pace from the menu bar and type into the notch.
+Grant Microphone access to hold **Right Option** and
 speak. Both inputs appear in the same chat. Reply to a message to start a
 thread, use the composer to queue or stop a request, and open **Usage** from
 the chat options to review latency and failures. Physical microphone and
