@@ -108,7 +108,7 @@ export const competitors: Competitor[] = [
     tts: "Voice output documented; verify configuration",
     screenAware: true,
     standoutFeatures: ["README documents shared OpenClaw skills and configuration.", "Scheduling and proactive alerts are documented.", "Local MLX and cloud backends are available; README recommends cloud for reliable tools.", "README labels the app an early-stage prototype."],
-    paceDiffers: "OpenFelix emphasizes OpenClaw skills, scheduling and proactive alerts with local or cloud models. HeyPace offers local-model and optional external-planner paths with typed chat and Right Option push-to-talk. Its physical voice verification remains open.",
+    paceDiffers: "OpenFelix emphasizes OpenClaw skills, scheduling and proactive alerts with local or cloud models. HeyPace offers local-model and optional external-planner paths with typed chat and Right Option push-to-talk. We haven’t tested voice input on a physical Mac for this comparison.",
   },
   {
     name: "ORB",
@@ -194,7 +194,7 @@ export const competitors: Competitor[] = [
     tts: "OpenAI Realtime API (built-in voices)",
     screenAware: true,
     standoutFeatures: ["README documents spoken interruption of Realtime responses.", "Optional on-device wake word, with active-session audio routed to OpenAI.", "Screen tools, local persistent memory and a Keychain-stored API key."],
-    paceDiffers: "Cursor Voice documents OpenAI Realtime conversations, interruption and a local wake word. HeyPace offers local transcription and Right Option push-to-talk, with physical voice verification still open.",
+    paceDiffers: "Cursor Voice documents OpenAI Realtime conversations, interruption and a local wake word. HeyPace offers local transcription and Right Option push-to-talk. We haven’t tested voice input on a physical Mac for this comparison.",
   },
   {
     name: "Dottie",
