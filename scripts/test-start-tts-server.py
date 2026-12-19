@@ -70,6 +70,7 @@ if os.environ.get("STUB_INCOMPLETE_DOWNLOAD") != "1":
     def test_ordinary_startup_keeps_english_dependencies_and_does_not_download(self):
         self.run_script()
         arguments = self.uvx_arguments()[0]
+        self.assertIn("torch==2.15.0", arguments)
         self.assertIn("misaki[en]==0.9.4", arguments)
         self.assertNotIn("misaki[en,ja]==0.9.4", arguments)
         self.assertFalse(self.download.exists())
@@ -82,6 +83,7 @@ if os.environ.get("STUB_INCOMPLETE_DOWNLOAD") != "1":
         self.assertTrue((self.dictionary / "sys.dic").is_file())
         self.run_script()
         installer, server = self.uvx_arguments()
+        self.assertIn("torch==2.15.0", installer)
         self.assertIn("misaki[en,ja]==0.9.4", installer)
         self.assertEqual(installer[:installer.index("python")], server[:server.index("python")])
         self.download.unlink()
