@@ -33,6 +33,7 @@ final class LocalPlannerClient: BuddyPlannerClient {
     private let baseURL: URL
     private let modelIdentifier: String
     private let urlSession: URLSession
+    private let glimmerAuthorization: String?
 
     /// When true, every request pins `response_format: json_schema` to the
     /// v10 envelope so the model is DECODE-CONSTRAINED to emit a valid
@@ -45,8 +46,10 @@ final class LocalPlannerClient: BuddyPlannerClient {
     init(
         baseURL: URL,
         modelIdentifier: String,
-        requestsStructuredActionOutput: Bool = false
+        requestsStructuredActionOutput: Bool = false,
+        glimmerSession: URLSession? = nil, glimmerAuthorization: String? = nil
     ) {
+        self.glimmerAuthorization = glimmerAuthorization
         self.baseURL = PaceLocalEndpointGuard.resolvedLocalOpenAICompatibleBaseURL(
             configuredURL: baseURL,
             settingName: "LocalPlannerBaseURL"
@@ -64,7 +67,7 @@ final class LocalPlannerClient: BuddyPlannerClient {
         urlSessionConfiguration.waitsForConnectivity = false
         urlSessionConfiguration.urlCache = nil
         urlSessionConfiguration.httpCookieStorage = nil
-        self.urlSession = URLSession(configuration: urlSessionConfiguration)
+        self.urlSession = glimmerSession ?? URLSession(configuration: urlSessionConfiguration)
     }
 
     /// Construct from Info.plist values. Falls back to 127.0.0.1:1234
@@ -183,7 +186,7 @@ final class LocalPlannerClient: BuddyPlannerClient {
         // explicit `reasoning: off` contract, so use that faster path for
         // ordinary spoken answers. Structured action turns stay on Chat
         // Completions because they need `response_format: json_schema`.
-        if !requestsStructuredActionOutput {
+        if !requestsStructuredActionOutput && glimmerAuthorization == nil {
             do {
                 return try await generateLMStudioNativeStreamingResponse(
                     systemPrompt: systemPrompt,
@@ -236,7 +239,12 @@ final class LocalPlannerClient: BuddyPlannerClient {
             "stream": true,
             "cache_prompt": true,
         ]
-        PaceLocalOpenAIRequestTuning.apply(to: &requestBody)
+        if glimmerAuthorization == nil {
+            PaceLocalOpenAIRequestTuning.apply(to: &requestBody)
+        } else {
+            requestBody["chat_template_kwargs"] = ["reasoning_effort": "low"]
+            requestBody["temperature"] = 0
+        }
         // Decode-constrain the MAIN planner to the v10 envelope so it can't
         // emit prose-only (the "opening chrome" narration with no action).
         // The answer planner leaves this off so its prose still streams.
@@ -258,7 +266,7 @@ final class LocalPlannerClient: BuddyPlannerClient {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             // LM Studio doesn't require a real token; harmless dummy keeps
             // OpenAI-compatible proxies (LiteLLM, vLLM with auth) happy.
-            request.setValue("Bearer lm-studio", forHTTPHeaderField: "Authorization")
+            request.setValue(glimmerAuthorization ?? "Bearer lm-studio", forHTTPHeaderField: "Authorization")
             request.httpBody = requestBodyData
 
             let (byteStream, response) = try await urlSession.bytes(for: request)
@@ -421,7 +429,7 @@ final class LocalPlannerClient: BuddyPlannerClient {
             request.httpMethod = "POST"
             request.timeoutInterval = 45
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.setValue("Bearer lm-studio", forHTTPHeaderField: "Authorization")
+            request.setValue(glimmerAuthorization ?? "Bearer lm-studio", forHTTPHeaderField: "Authorization")
             request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
 
             let (byteStream, response) = try await urlSession.bytes(for: request)
@@ -587,7 +595,7 @@ final class LocalPlannerClient: BuddyPlannerClient {
         var request = URLRequest(url: chatCompletionsURL)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer lm-studio", forHTTPHeaderField: "Authorization")
+        request.setValue(glimmerAuthorization ?? "Bearer lm-studio", forHTTPHeaderField: "Authorization")
         request.httpBody = try JSONSerialization.data(withJSONObject: fallbackRequestBody)
 
         let (data, response) = try await urlSession.data(for: request)

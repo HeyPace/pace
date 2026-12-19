@@ -206,6 +206,8 @@ enum BuddyPlannerClientFactory {
         let plannerTierConfiguration = PacePlannerTierStore.loadConfiguration()
 
         switch plannerTierConfiguration.tier {
+        case .museGlimmer:
+            return PaceGlimmerPlanner(actions: true)
         case .directAPI:
             if let directAPIPlanner = makeDirectAPIPlannerOrNil(
                 configuration: plannerTierConfiguration
@@ -250,7 +252,7 @@ enum BuddyPlannerClientFactory {
                 && PaceCloudBridgeConsent.canRunDirectSpawnTurn(now: Date())
         case .cliBridge:
             return bridgeConfiguration.hasUserAcceptedConsent && bridgeConfiguration.mode != .off
-        case .local, .appleFoundationModels, .directAPI:
+        case .local, .museGlimmer, .appleFoundationModels, .directAPI:
             return true
         }
     }
@@ -279,6 +281,8 @@ enum BuddyPlannerClientFactory {
                 throw PaceScreenSuggestionBoundary.BoundaryError.plannerUnavailable
             }
             return (AppleFoundationModelsPlannerClient(), false)
+        case .museGlimmer:
+            return (PaceGlimmerPlanner(actions: false), false)
         case .local:
             // Legacy foreground bridge preferences do not authorize background screen text.
             guard
@@ -568,6 +572,9 @@ enum BuddyPlannerClientFactory {
     /// and classification rather than factual recall.
     @MainActor
     static func makeFastTextOnlyPlannerOrFallback() -> any BuddyPlannerClient {
+        if PacePlannerTierStore.loadConfiguration().tier == .museGlimmer {
+            return PaceGlimmerPlanner(actions: false)
+        }
         if PaceBundledModelsSettings.isUsingMLXInProcessPlanner() {
             let mlxPlanner = PaceMLXPlannerClient(
                 modelIdentifier: PaceBundledModelsSettings.plannerModelIdentifier()

@@ -24,6 +24,7 @@ import FoundationModels
 nonisolated enum PacePlannerTier: String, Equatable, Codable, CaseIterable {
     /// LM Studio at localhost:1234 — current default. Free, on-device.
     case local
+    case museGlimmer
     /// CloudBridgePlannerClient via the sibling local-ai Node bridge.
     /// Free if the user already has Claude Code / Codex / Gemini CLI auth.
     case cliBridge

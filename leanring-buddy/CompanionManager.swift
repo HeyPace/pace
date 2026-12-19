@@ -1229,6 +1229,7 @@ final class CompanionManager: ObservableObject {
     /// hold until the LAST one finishes.
     var headlessOffDevicePlannerCallCount: Int = 0 { didSet { refreshOffDeviceIndicator() } }
 
+    @Published var isWakeWordRunning = false
     @Published var isAlwaysListeningEnabled: Bool =
         PaceUserPreferencesStore
         .bool(.isAlwaysListeningEnabled, default: false)

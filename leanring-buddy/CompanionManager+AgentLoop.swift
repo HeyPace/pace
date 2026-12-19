@@ -246,7 +246,7 @@ extension CompanionManager {
     }
 
     func prewarmTextOnlyPlannerInBackgroundIfNeeded() {
-        guard !activePlannerTierIsOffDevice,
+        guard !activePlannerTierIsOffDevice, activePlannerTier != .museGlimmer,
             PaceBundledModelsSettings.isUsingMLXInProcessPlanner(),
             textOnlyPlannerWarmupTask == nil
         else {
@@ -790,7 +790,8 @@ extension CompanionManager {
                 }
                 let (fullResponseText, _) = try await plannerForTextOnlyTurn.generateResponseStreaming(
                     images: [],
-                    systemPrompt: selectedSystemPromptForTurn,
+                    systemPrompt: activePlannerTier == .museGlimmer && effectivePurpose == .boundedEverydayAnswer
+                        ? everydaySystemPromptForTurn : selectedSystemPromptForTurn,
                     conversationHistory: historyForPlanner,
                     userPrompt: userPromptForPlanner,
                     onTextChunk: { [weak self] accumulatedPlannerText in

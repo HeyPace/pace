@@ -177,6 +177,9 @@ extension CompanionManager {
     /// and resumes the instant PTT releases. Idempotent: invoking
     /// `start()` again is a no-op on the spotter side.
     func bindWakeWordSpotterObservation() {
+        if let spotter = wakeWordSpotter as? PaceAppleSpeechWakeWordSpotter {
+            spotter.$isRecognitionLive.removeDuplicates().assign(to: &$isWakeWordRunning)
+        }
         wakeWordToggleCancellable = $isAlwaysListeningEnabled
             .receive(on: DispatchQueue.main)
             .sink { [weak self] isEnabled in

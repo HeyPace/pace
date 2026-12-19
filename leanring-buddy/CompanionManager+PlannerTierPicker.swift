@@ -61,6 +61,7 @@ extension CompanionManager {
         case is HybridPlannerClient: return .hybrid
         case let client as DirectAPIPlannerClient: return client.usesLoopbackEndpoint ? .loopbackEndpoint : .offDevice
         case is CloudBridgePlannerClient, is PaceLocalCLIPlannerClient: return .offDevice
+        case is PaceGlimmerPlanner: return .onDevice
         case is LocalPlannerClient, is PaceMLXPlannerClient, is AppleFoundationModelsPlannerClient: return .onDevice
         default: return .unknown
         }
@@ -74,8 +75,15 @@ extension CompanionManager {
             diagramOverlayController.dismiss()
             imageOverlayController.dismiss()
         }
+        let previousTier = activePlannerTier
         activePlannerTier = newTier
         PacePlannerTierStore.saveTier(newTier)
+        if previousTier != newTier && (previousTier == .museGlimmer || newTier == .museGlimmer) {
+            textOnlyPlannerWarmupTask?.cancel()
+            textOnlyPlannerWarmupTask = nil
+            if previousTier == .museGlimmer { PaceGlimmerRuntime.shared.stop() }
+            textOnlyPlannerClient = BuddyPlannerClientFactory.makeFastTextOnlyPlannerOrFallback()
+        }
         // Rebuild planner so the next turn uses the freshly-picked tier
         // without requiring an app restart.
         screenSuggestionCoordinator.invalidate(clearAnchor: true)
@@ -98,7 +106,7 @@ extension CompanionManager {
             .presentPlannerConsentAlert
     ) -> Bool {
         switch newPlannerTier {
-        case .local, .appleFoundationModels:
+        case .local, .museGlimmer, .appleFoundationModels:
             setActivePlannerTier(newPlannerTier)
             return true
         case .cliBridge:
@@ -190,7 +198,7 @@ extension CompanionManager {
     /// so the UI flag stays honest.
     var activePlannerTierIsOffDevice: Bool {
         switch activePlannerTier {
-        case .local, .appleFoundationModels:
+        case .local, .museGlimmer, .appleFoundationModels:
             return false
         case .cliBridge:
             let bridgeConfiguration = PaceCloudBridgeConsent.loadConfiguration()

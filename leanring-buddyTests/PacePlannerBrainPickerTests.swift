@@ -31,6 +31,24 @@ struct PacePlannerBrainPickerTests {
     }
 
     @Test
+    func glimmerSelectionMovesBothPlannerPathsAndCanBeReversed() {
+        withRestoredSelectedTier {
+            let manager = CompanionManager()
+            _ = manager.textOnlyPlannerClient
+            #expect(manager.selectPlannerTierWithConsent(.museGlimmer))
+            #expect(manager.activePlannerTier == .museGlimmer)
+            #expect(manager.defaultPlannerBoundary == .onDevice)
+            #expect(!manager.activePlannerTierIsOffDevice)
+            #expect(manager.plannerClient is PaceGlimmerPlanner)
+            #expect(manager.plannerClient.usesStructuredActionOutput)
+            #expect(manager.textOnlyPlannerClient is PaceGlimmerPlanner)
+            #expect(!manager.textOnlyPlannerClient.usesStructuredActionOutput)
+            #expect(manager.selectPlannerTierWithConsent(.local))
+            #expect(!(manager.textOnlyPlannerClient is PaceGlimmerPlanner))
+        }
+    }
+
+    @Test
     func selectingLocalBrainAppliesAndPersistsTheTier() {
         withRestoredSelectedTier {
             // Build a bare CompanionManager (no start() — no CGEvent taps /

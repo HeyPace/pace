@@ -191,8 +191,10 @@ struct PaceBundledModelsSettingsTab: View {
         for plannerTier: PacePlannerTier
     ) -> (title: String, subtitle: String) {
         switch plannerTier {
+        case .museGlimmer:
+            return ("Muse Glimmer 1.5", "On this Mac · 30B · 4-bit. Requires llama.cpp and local weights.")
         case .local:
-            return ("Local — LM Studio", "On-device reasoner. Free. Uses the most RAM.")
+            return ("Local model", "Uses your configured LM Studio or MLX model.")
         case .appleFoundationModels:
             return ("Apple Foundation Models", "On-device 3B model. Free. Frees planner RAM.")
         case .cliDirect:

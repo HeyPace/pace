@@ -115,7 +115,7 @@ final class PaceAppleSpeechWakeWordSpotter: NSObject, PaceWakeWordSpotterProtoco
     /// True when an `SFSpeechRecognitionTask` + audio engine are
     /// actively pulling samples. The public `isRunning` flag tracks
     /// this — observable from tests + CompanionManager.
-    private(set) var isRecognitionLive: Bool = false
+    @Published private(set) var isRecognitionLive: Bool = false
 
     var isRunning: Bool { isRecognitionLive }
 
@@ -256,7 +256,10 @@ final class PaceAppleSpeechWakeWordSpotter: NSObject, PaceWakeWordSpotterProtoco
 
     private func beginRecognitionSession() {
         guard !isRecognitionLive else { return }
-        guard let speechRecognizer, speechRecognizer.isAvailable else {
+        guard let speechRecognizer, speechRecognizer.isAvailable, speechRecognizer.supportsOnDeviceRecognition,
+            AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
+            SFSpeechRecognizer.authorizationStatus() == .authorized
+        else {
             print("🎙️ PaceAppleSpeechWakeWordSpotter: speech recognizer unavailable; staying idle")
             return
         }
@@ -265,9 +268,7 @@ final class PaceAppleSpeechWakeWordSpotter: NSObject, PaceWakeWordSpotterProtoco
         recognitionRequest.shouldReportPartialResults = true
         recognitionRequest.taskHint = .dictation
         recognitionRequest.contextualStrings = configuration.triggerPhrases
-        if speechRecognizer.supportsOnDeviceRecognition {
-            recognitionRequest.requiresOnDeviceRecognition = true
-        }
+        recognitionRequest.requiresOnDeviceRecognition = true
 
         let recognitionTask = speechRecognizer.recognitionTask(
             with: recognitionRequest
@@ -537,7 +538,7 @@ final class PaceAppleSpeechWakeWordSpotter: NSObject, PaceWakeWordSpotterProtoco
             Locale.autoupdatingCurrent,
         ]
         for preferredLocale in preferredLocales {
-            if let recognizer = SFSpeechRecognizer(locale: preferredLocale) {
+            if let recognizer = SFSpeechRecognizer(locale: preferredLocale), recognizer.supportsOnDeviceRecognition {
                 return recognizer
             }
         }
