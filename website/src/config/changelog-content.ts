@@ -1,5 +1,17 @@
 export const entries = [
   {
+    date: "2026-12-19",
+    title: "Pace 0.3.22 makes voice input easier to follow",
+    outcomes: [
+      "The notch shows when the microphone is starting, when Pace is listening, and when it is thinking or speaking.",
+      "Hands-free input can finish after 700 ms of silence. Hold Right Option if you need a longer pause.",
+      "Try a typed question during setup without granting microphone access.",
+      "Go back or refresh in supported browsers with local commands. Your approval settings still apply.",
+      "Follow-up questions can reuse a running Codex process. Each request gets its own temporary thread.",
+      "Local Kokoro speech works again after a dependency update interrupted playback.",
+    ],
+  },
+  {
     date: "2026-11-26",
     title: "Pace 0.3.21 adds interactive teaching and custom Powers",
     outcomes: [
