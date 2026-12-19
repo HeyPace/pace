@@ -35,13 +35,19 @@ struct PaceFastActionExpandedKeyboardTests {
                 #expect(modifiers == [.command])
             }
             for bundleIdentifier in ["com.apple.dt.Xcode", "com.apple.mail", nil] {
-                #expect(PaceFastActionCommandParser.parseBrowserNavigation(
-                    transcript: phrase, frontmostApplication: { (bundleIdentifier, 42) }) == nil)
+                #expect(
+                    PaceFastActionCommandParser.parseBrowserNavigation(
+                        transcript: phrase, frontmostApplication: { (bundleIdentifier, 42) }) == nil)
             }
         }
         for phrase in ["forward", "go back to the inbox", "open the find bar and type hello"] {
-            #expect(PaceFastActionCommandParser.parseBrowserNavigation(
-                transcript: phrase, frontmostApplication: { Issue.record("Unnecessary app lookup"); return nil }) == nil)
+            #expect(
+                PaceFastActionCommandParser.parseBrowserNavigation(
+                    transcript: phrase,
+                    frontmostApplication: {
+                        Issue.record("Unnecessary app lookup")
+                        return nil
+                    }) == nil)
         }
     }
 

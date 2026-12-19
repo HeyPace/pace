@@ -2033,7 +2033,8 @@ extension CompanionManager {
         if !requestsInteractiveDiagram && !requestsGeneratedImage, screenSuggestionContext == nil,
             intentPrediction.route != .research, intentPrediction.route != .phoneLargeModel,
             let navigation = PaceFastActionCommandParser.parseBrowserNavigation(
-                transcript: transcript, frontmostApplication: {
+                transcript: transcript,
+                frontmostApplication: {
                     guard let application = NSWorkspace.shared.frontmostApplication else { return nil }
                     return (application.bundleIdentifier, application.processIdentifier)
                 })
