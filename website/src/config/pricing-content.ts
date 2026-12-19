@@ -20,7 +20,7 @@ export const tiers = [
       "MCP stdio tool bridge (you host the servers)",
     ],
     limits: [
-      "Optional models download separately from the app",
+      "Optional models download separately. For the MLX planner, allow about 2.3 GB for Fast mode or 8 GB for High quality.",
       "Apple Intelligence and macOS 26 required for Apple Foundation Models",
     ],
   },
@@ -40,7 +40,7 @@ export const tiers = [
     ],
     limits: [
       "Apple Silicon and macOS 26 or later. The local model bundle requires at least 16 GB RAM (32 GB for bf16).",
-      "Model downloads are separate from the installer. Allow about 8 GB for the bf16 planner, 2.5 GB for vision and 250 MB for embeddings. Qwen3 speech assets can exceed 1 GB.",
+      "Default model weights take about 3.1 GB for vision and 550 MB for embeddings. Qwen3 speech assets can exceed 1 GB.",
     ],
   },
   {
