@@ -501,9 +501,19 @@ nonisolated enum PaceAutomationDefinitionLibrary {
         let identifiers: [String]
     }
 
+    // The installed bundle is immutable for the process lifetime. Keep user and test files live.
+    private static let installedDefinitions = decodeBundledDefinitions(bundle: .main, allowSourceTreeFallback: false)
+
     static func loadBundledDefinitions(
         bundle: Bundle = .main,
         allowSourceTreeFallback: Bool = false
+    ) -> [PaceAutomationDefinition] {
+        if bundle === Bundle.main && !allowSourceTreeFallback { return installedDefinitions }
+        return decodeBundledDefinitions(bundle: bundle, allowSourceTreeFallback: allowSourceTreeFallback)
+    }
+
+    private static func decodeBundledDefinitions(
+        bundle: Bundle, allowSourceTreeFallback: Bool
     ) -> [PaceAutomationDefinition] {
         automationResourceURLs(
             bundle: bundle,

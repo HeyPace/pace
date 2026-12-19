@@ -37,6 +37,21 @@ struct PaceMeetingModeCommandParserTests {
         PaceMeetingModeCommandParser.parse(t, profiles: profiles)
     }
 
+    @Test func unrelatedCommandsAndMeetingStatusSkipProfileDiscovery() {
+        var loads = 0
+        func loadProfiles() -> [PaceMeetingNoteProfile] {
+            loads += 1
+            return profiles
+        }
+        #expect(PaceMeetingModeCommandParser.parse("scroll down", profiles: loadProfiles()) == nil)
+        #expect(PaceMeetingModeCommandParser.parse("meeting status", profiles: loadProfiles()) == .status)
+        #expect(loads == 0)
+        #expect(
+            PaceMeetingModeCommandParser.parse("start scrum", profiles: loadProfiles())
+                == .start(profileSlug: "standup"))
+        #expect(loads == 1)
+    }
+
     // MARK: - Named-profile starts (the headline use case)
 
     @Test func startMyOneOnOneRecordingPinsOneOnOne() {

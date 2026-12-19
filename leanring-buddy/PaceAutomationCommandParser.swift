@@ -192,22 +192,20 @@ nonisolated enum PaceMeetingModeCommandParser {
     /// Pure — the caller loads profiles via `PaceMeetingNoteProfileLibrary`.
     static func parse(
         _ transcript: String,
-        profiles: [PaceMeetingNoteProfile] = []
+        profiles: @autoclosure () -> [PaceMeetingNoteProfile] = []
     ) -> PaceMeetingModeCommand? {
         let lower = transcript.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         guard !lower.isEmpty else { return nil }
 
         guard !lower.contains("screen"), !lower.contains(" and ") else { return nil }
-        let matchedProfileSlug = matchProfileSlug(in: lower, profiles: profiles)
-
-        // A meeting command must be clearly about meetings/recording, so
-        // generic verbs ("record a memo") don't hijack the planner.
-        let hasMeetingContext = lower.contains("meeting")
-            || matchedProfileSlug != nil
-
         let hasStartVerb = ["start", "begin", "enable", "record"].contains { lower.contains($0) }
         let hasStopVerb = ["stop", "finish", "wrap up", "disable", "end the meeting", "end meeting", "end recording", "end my"].contains { lower.contains($0) }
         let hasStatusWord = lower.contains("status") || lower.contains("is it on") || lower.contains("is meeting mode")
+
+        // Most turns cannot start or stop a meeting. Avoid reading profile files for them.
+        if hasStatusWord && lower.contains("meeting") { return .status }
+        guard hasStartVerb || hasStopVerb || lower.contains("meeting mode") else { return nil }
+        let matchedProfileSlug = matchProfileSlug(in: lower, profiles: profiles())
 
         // Bare "meeting mode" (no verb) still toggles on, preserving the
         // original behavior.
@@ -215,11 +213,7 @@ nonisolated enum PaceMeetingModeCommandParser {
             return .start(profileSlug: matchedProfileSlug)
         }
 
-        guard hasMeetingContext else { return nil }
-
-        if hasStatusWord && lower.contains("meeting") {
-            return .status
-        }
+        guard lower.contains("meeting") || matchedProfileSlug != nil else { return nil }
         // Stop before start: "stop the meeting recording" contains both.
         if hasStopVerb {
             return .stop
