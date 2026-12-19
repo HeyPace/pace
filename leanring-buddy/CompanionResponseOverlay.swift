@@ -50,8 +50,11 @@ enum CompanionResponseOverlayAnchor {
 @MainActor
 final class CompanionResponseOverlayManager {
     private let overlayViewModel = CompanionResponseOverlayViewModel()
+    var isListeningForAudio: Bool { overlayViewModel.isListeningForAudio }
     private var overlayPanel: NSPanel?
-    private var autoHideWorkItem: DispatchWorkItem?
+    private var autoHideTask: Task<Void, Never>?
+    private var visibilityGeneration = 0
+
     private var currentAnchor: CompanionResponseOverlayAnchor = .belowRightOfCursor
     private var annotationsAreEnabled = true
 
@@ -96,16 +99,25 @@ final class CompanionResponseOverlayManager {
         overlayViewModel.onStopButtonTapped = callback
     }
 
+    private func invalidatePendingHide() {
+        visibilityGeneration += 1
+        autoHideTask?.cancel()
+        autoHideTask = nil
+    }
+
     func showOverlayAndBeginStreaming() {
         guard annotationsAreEnabled else { return }
-        autoHideWorkItem?.cancel()
-        autoHideWorkItem = nil
+        invalidatePendingHide()
 
         overlayViewModel.streamingResponseText = ""
         overlayViewModel.isShowingResponse = true
         createOverlayPanelIfNeeded()
         repositionPanelToAnchor()
-        overlayPanel?.alphaValue = 1
+        // Supersede a fade already in flight when the user interrupts.
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            overlayPanel?.animator().alphaValue = 1
+        }
         overlayPanel?.orderFrontRegardless()
         installCursorTrackingMonitorIfNeeded()
     }
@@ -141,37 +153,30 @@ final class CompanionResponseOverlayManager {
     /// falls back to a fixed 6-second timer so it doesn't sit forever.
     func finishStreaming(keepVisibleUntil: (@MainActor @Sendable () async -> Bool)? = nil) {
         guard annotationsAreEnabled else { return }
-        autoHideWorkItem?.cancel()
-
-        if let keepVisibleUntil {
-            let pollTask = Task { [weak self] in
-                // Poll once a second up to 60s. Fades immediately the
-                // moment `keepVisibleUntil` reports false.
-                for _ in 0..<60 {
-                    if await keepVisibleUntil() == false { break }
-                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+        invalidatePendingHide()
+        let generation = visibilityGeneration
+        autoHideTask = Task { [weak self] in
+            do {
+                if let keepVisibleUntil {
+                    for _ in 0..<60 {
+                        try Task.checkCancellation()
+                        if await !keepVisibleUntil() { break }
+                        try await Task.sleep(for: .seconds(1))
+                    }
+                    try await Task.sleep(for: .milliseconds(800))
+                } else {
+                    try await Task.sleep(for: .seconds(6))
                 }
-                // 800ms grace after the gate clears so the last line
-                // of text stays readable past the final spoken word.
-                try? await Task.sleep(nanoseconds: 800_000_000)
-                await MainActor.run { [weak self] in self?.fadeOutAndHide() }
+                try Task.checkCancellation()
+                self?.fadeOutAndHide(generation: generation)
+            } catch {
+                // A new turn owns the overlay.
             }
-            // Stash the task in a DispatchWorkItem-shaped wrapper so
-            // hideOverlay() can cancel it.
-            let cancelWrapper = DispatchWorkItem { pollTask.cancel() }
-            autoHideWorkItem = cancelWrapper
-        } else {
-            let hideWork = DispatchWorkItem { [weak self] in
-                self?.fadeOutAndHide()
-            }
-            autoHideWorkItem = hideWork
-            DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: hideWork)
         }
     }
 
     func hideOverlay() {
-        autoHideWorkItem?.cancel()
-        autoHideWorkItem = nil
+        invalidatePendingHide()
         overlayViewModel.isShowingResponse = false
         overlayViewModel.streamingResponseText = ""
         overlayPanel?.orderOut(nil)
@@ -281,17 +286,20 @@ final class CompanionResponseOverlayManager {
         contentView.frame = NSRect(origin: .zero, size: frame.size)
     }
 
-    private func fadeOutAndHide() {
-        guard let overlayPanel else { return }
+    private func fadeOutAndHide(generation: Int) {
+        guard visibilityGeneration == generation, let overlayPanel else { return }
 
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.4
-            overlayPanel.animator().alphaValue = 0
-        }, completionHandler: { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.hideOverlay()
-            }
-        })
+        NSAnimationContext.runAnimationGroup(
+            { context in
+                context.duration = 0.4
+                overlayPanel.animator().alphaValue = 0
+            },
+            completionHandler: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.visibilityGeneration == generation else { return }
+                    self.hideOverlay()
+                }
+            })
     }
 
     private func screenContainingPoint(_ point: CGPoint) -> NSScreen? {

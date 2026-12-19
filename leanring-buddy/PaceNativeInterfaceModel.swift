@@ -527,6 +527,7 @@ nonisolated enum PaceOnboardingStage: Int, CaseIterable, Codable, Equatable {
 }
 
 nonisolated enum PaceOnboardingEvent: Equatable {
+    case tryTyping
     case continueForward
     case goBack
     case skipJourney
@@ -536,6 +537,7 @@ nonisolated enum PaceOnboardingEvent: Equatable {
 }
 
 nonisolated struct PaceOnboardingStateModel: Equatable {
+    static let sampleQuestion = "What is 47 times 13?"
     static let currentVersion = 2
     static let legacyCompletionVersion = 1
 
@@ -576,6 +578,8 @@ nonisolated struct PaceOnboardingStateModel: Equatable {
 
     mutating func send(_ event: PaceOnboardingEvent) {
         switch event {
+        case .tryTyping:
+            if stage == .ignition { stage = .firstCommand }
         case .continueForward:
             switch stage {
             case .ignition: stage = .permissions

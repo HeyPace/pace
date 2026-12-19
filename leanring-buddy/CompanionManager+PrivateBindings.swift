@@ -155,7 +155,7 @@ extension CompanionManager {
     /// Cancels the interrupted reply and starts a bounded hands-free turn
     /// through the same capture pipeline as wake-word input.
     func handleBargeInDetected() {
-        guard voiceState == .responding, isAlwaysListeningEnabled,
+        guard voiceState == .responding, isAlwaysListeningEnabled, isTranscriptionModelReady,
             !buddyDictationManager.isDictationInProgress,
             !globalPushToTalkShortcutMonitor.isShortcutCurrentlyPressed
         else { return }
@@ -414,6 +414,9 @@ extension CompanionManager {
                     self.currentTurnHUDState = .listening
                     if !self.hasAnnouncedCurrentCaptureReady {
                         self.hasAnnouncedCurrentCaptureReady = true
+                        self.responseOverlayManager.setListeningForAudio(true)
+                        self.responseOverlayManager.updateStreamingText(
+                            self.liveSpeechDraft.isEmpty ? "Listening…" : self.liveSpeechDraft)
                         if !self.chatSession.isChatTTSMuted && !self.streamingSentenceTTSPipeline.isMutedForCurrentTurn
                         {
                             self.playListeningReadyCue()
@@ -634,8 +637,6 @@ extension CompanionManager {
                 }
                 return
             }
-            currentRequestStartedAt = Date()
-            hasAnnouncedCurrentCaptureReady = false
             PaceAPIAuditLog.shared.record(
                 subsystem: "dictation", operation: "input_pressed",
                 target: String(describing: currentDictationTrigger), durationMilliseconds: 0, outcome: "received",
@@ -663,6 +664,21 @@ extension CompanionManager {
                 return
             }
             ignoresRejectedPracticeShortcutRelease = false
+            // A press that cannot capture must not interrupt an existing reply.
+            guard isTranscriptionModelReady else {
+                if voiceState == .idle {
+                    captureThreadRootID = voiceThreadRootID
+                    currentTurnHUDState = .failed("speech model still loading…")
+                    responseOverlayManager.setAnchor(.belowRightOfCursor)
+                    responseOverlayManager.showOverlayAndBeginStreaming()
+                    responseOverlayManager.updateStreamingText("speech model still loading…")
+                    responseOverlayManager.finishStreaming()
+                }
+                globalPushToTalkShortcutMonitor.discardSimulatedPress()
+                currentDictationTrigger = .keyboard
+                return
+            }
+            hasAnnouncedCurrentCaptureReady = false
             screenSuggestionCoordinator.invalidate()
 
             // Cancel any pending transient hide so the overlay stays visible
@@ -708,13 +724,9 @@ extension CompanionManager {
 
             PaceAnalytics.trackPushToTalkStarted()
 
-            // Show "listening…" so the user has visible feedback that the
-            // press registered. Interim transcripts overwrite this as the
-            // STT provider emits partial results, and the planner's
-            // streaming text takes over once the response starts.
             responseOverlayManager.showOverlayAndBeginStreaming()
-            responseOverlayManager.setListeningForAudio(true)
-            responseOverlayManager.updateStreamingText("listening…")
+            responseOverlayManager.setListeningForAudio(false)
+            responseOverlayManager.updateStreamingText("Starting microphone…")
 
             print("🎙️ PTT pressed — starting dictation (trigger=\(currentDictationTrigger))")
             // Stamp PTT press for STT latency measurement.
@@ -738,22 +750,6 @@ extension CompanionManager {
             // after the first PTT press of the process.
             if let localServerTTSClient = ttsClient as? LocalServerTTSClient {
                 localServerTTSClient.prewarmSidecarForUpcomingTurnIfNeeded()
-            }
-            // Reject the press if the transcription provider's model
-            // isn't loaded yet. Apple Speech (default) is always ready
-            // on launch; only relevant when the user has switched to
-            // WhisperKit and the model is still doing its CoreML compile.
-            guard isTranscriptionModelReady else {
-                print("⚠️ Speech model still loading — rejecting PTT press")
-                currentTurnHUDState = .failed("speech model still loading…")
-                responseOverlayManager.setAnchor(.belowRightOfCursor)
-                responseOverlayManager.showOverlayAndBeginStreaming()
-                responseOverlayManager.updateStreamingText("speech model still loading…")
-                responseOverlayManager.finishStreaming()
-                voiceState = .idle
-                globalPushToTalkShortcutMonitor.discardSimulatedPress()
-                currentDictationTrigger = .keyboard
-                return
             }
             // Surface the conversation at the mascot perch (top-right) the
             // moment a turn starts, so the live transcript + reply appear
