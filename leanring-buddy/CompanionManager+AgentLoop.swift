@@ -740,7 +740,8 @@ extension CompanionManager {
                     canRunDirectSpawnTurn: PaceCloudBridgeConsent.canRunDirectSpawnTurn(now: Date()),
                     everydaySystemPrompt: everydaySystemPromptForTurn,
                     everydayQuestion: PaceEverydayQuestion(currentQuestion: transcript),
-                    fastEverydayAnswersEnabled: fastEverydayAnswersEnabled)
+                    fastEverydayAnswersEnabled: fastEverydayAnswersEnabled,
+                    answerConnection: screenSuggestionContext == nil ? .shared : nil)
                 plannerForTextOnlyTurn.resetForNewTurn()
                 print("🧠 Text-only planner: using \(plannerForTextOnlyTurn.displayName)")
 

@@ -96,16 +96,24 @@ extension BuddyPlannerClientFactory {
         canRunDirectSpawnTurn: Bool,
         everydaySystemPrompt: String,
         everydayQuestion: PaceEverydayQuestion? = nil,
-        fastEverydayAnswersEnabled: Bool = false
+        fastEverydayAnswersEnabled: Bool = false,
+        answerConnection: PaceCodexAnswerConnection? = nil
     ) -> any BuddyPlannerClient {
-        guard purpose == .boundedEverydayAnswer,
-            tier == .cliDirect, upstream == .codex,
+        guard tier == .cliDirect, upstream == .codex,
             cliDirectDispatchDecision(
                 hasAcceptedDirectSpawnConsent: hasAcceptedDirectSpawnConsent,
                 canRunDirectSpawnTurn: canRunDirectSpawnTurn) == .spawnCLI,
             let selectedCodexPlanner = selectedPlanner as? PaceLocalCLIPlannerClient,
             selectedCodexPlanner.allowsBoundedEverydayAnswers
         else { return selectedPlanner }
+        let textPlanner: any BuddyPlannerClient
+        if let answerConnection {
+            textPlanner = PaceLocalCLIPlannerClient(
+                upstream: .codex, modelIdentifier: nil, answerConnection: answerConnection)
+        } else {
+            textPlanner = selectedPlanner
+        }
+        guard purpose == .boundedEverydayAnswer else { return textPlanner }
         if fastEverydayAnswersEnabled, let everydayQuestion {
             return PaceBoundedTextAnswerPlanner(
                 everydayClient: PaceOpenAIResponsesEverydayClient(isAuthorized: {
@@ -114,14 +122,14 @@ extension BuddyPlannerClientFactory {
                         && PacePlannerTierStore.loadConfiguration().cliDirectUpstream == .codex
                         && PaceCloudBridgeConsent.hasAcceptedDirectSpawnConsent()
                         && PaceCloudBridgeConsent.canRunDirectSpawnTurn(now: Date())
-                }), question: everydayQuestion, selectedPlanner: selectedPlanner)
+                }), question: everydayQuestion, selectedPlanner: textPlanner)
         }
         // This factory owns both ends of the completed-turn delivery contract.
         let everydayPlanner = PaceLocalCLIPlannerClient(
             upstream: .codex, modelIdentifier: "gpt-6-luna", codexReasoningEffort: .low,
-            codexTextDelivery: .completedTurn, requestTimeout: 10)
+            codexTextDelivery: .completedTurn, requestTimeout: 10, answerConnection: answerConnection)
         return PaceBoundedTextAnswerPlanner(
-            everydayPlanner: everydayPlanner, selectedPlanner: selectedPlanner,
+            everydayPlanner: everydayPlanner, selectedPlanner: textPlanner,
             everydaySystemPrompt: everydaySystemPrompt, textDelivery: .trustedCompletedTurn)
     }
 }

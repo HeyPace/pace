@@ -310,6 +310,7 @@ nonisolated struct PaceCLITextDeliveryState {
 
 @MainActor
 private final class PaceCLIOutputDelivery {
+    var answerServerModel: String?
     var characterCount: Int?
 }
 
@@ -333,6 +334,7 @@ final class PaceLocalCLIPlannerClient: BuddyPlannerClient {
     private let modelIdentifier: String?
     private let codexReasoningEffort: PaceCodexReasoningEffort?
     private let codexTextDelivery: PaceCodexTextDelivery
+    private let answerConnection: PaceCodexAnswerConnection?
     private let requestTimeout: TimeInterval?
     private let codexCompletionPolicy: PaceCodexCompletionPolicy
     private let executableResolver: @Sendable (String) -> URL?
@@ -360,12 +362,14 @@ final class PaceLocalCLIPlannerClient: BuddyPlannerClient {
         codexTextDelivery: PaceCodexTextDelivery = .completedMessage,
         requestTimeout: TimeInterval? = nil,
         codexCompletionPolicy: PaceCodexCompletionPolicy = .completedTurn,
+        answerConnection: PaceCodexAnswerConnection? = nil,
         executableResolver: (@Sendable (String) -> URL?)? = nil
     ) {
         self.upstream = upstream
         self.isResearchTurn = isResearchTurn
         self.codexReasoningEffort = codexReasoningEffort
         self.codexTextDelivery = codexTextDelivery
+        self.answerConnection = answerConnection
         self.requestTimeout = requestTimeout
         self.codexCompletionPolicy = codexCompletionPolicy
         self.executableResolver = executableResolver ?? { Self.resolveExecutable(named: $0) }
@@ -425,6 +429,7 @@ final class PaceLocalCLIPlannerClient: BuddyPlannerClient {
                 )
             case .codex:
                 assembledText = try await spawnCodex(
+                    outputDelivery: outputDelivery,
                     images: images,
                     systemPrompt: systemPrompt,
                     conversationHistory: conversationHistory,
@@ -437,6 +442,7 @@ final class PaceLocalCLIPlannerClient: BuddyPlannerClient {
             }
             let duration = Date().timeIntervalSince(startedAt)
             recordAuditEntry(
+                answerServerModel: outputDelivery.answerServerModel,
                 durationMilliseconds: Int(duration * 1000),
                 outcome: "ok",
                 inputCharacterCount: estimatedInputCharacterCount,
@@ -452,6 +458,7 @@ final class PaceLocalCLIPlannerClient: BuddyPlannerClient {
                 codexTextDelivery == .completedTurn
                 && (outputDelivery.characterCount ?? 0) > 0
             recordAuditEntry(
+                answerServerModel: outputDelivery.answerServerModel,
                 durationMilliseconds: Int(Date().timeIntervalSince(startedAt) * 1000),
                 outcome: deliveredCompletedTurn ? "late-error-after-completed-turn" : "error",
                 inputCharacterCount: estimatedInputCharacterCount,
@@ -469,6 +476,7 @@ final class PaceLocalCLIPlannerClient: BuddyPlannerClient {
     /// <target>"). Privacy: sizes only, never content — same posture as
     /// every other audit call site.
     private func recordAuditEntry(
+        answerServerModel: String?,
         durationMilliseconds: Int,
         outcome: String,
         inputCharacterCount: Int,
@@ -477,14 +485,14 @@ final class PaceLocalCLIPlannerClient: BuddyPlannerClient {
     ) {
         PaceAPIAuditLog.shared.record(
             subsystem: "planner.cliDirect",
-            operation: "cli.spawn.stream",
+            operation: answerServerModel == nil ? "cli.spawn.stream" : "cli.answer.ephemeral",
             target: upstream.executableName,
             durationMilliseconds: durationMilliseconds,
             outcome: outcome,
             inputCharacterCount: inputCharacterCount,
             outputCharacterCount: outputCharacterCount,
             detail:
-                "tier=cliDirect upstream=\(upstream.rawValue) model=\(modelIdentifier ?? "cli-default") effort=\(codexReasoningEffort?.rawValue ?? "cli-default") imageBytes=\(imageByteCount) outcome=\(outcome)"
+                "tier=cliDirect upstream=\(upstream.rawValue) model=\(answerServerModel ?? modelIdentifier ?? "cli-default") effort=\(codexReasoningEffort?.rawValue ?? "cli-default") imageBytes=\(imageByteCount) outcome=\(outcome)"
         )
     }
 
@@ -548,6 +556,7 @@ final class PaceLocalCLIPlannerClient: BuddyPlannerClient {
     // MARK: codex
 
     private func spawnCodex(
+        outputDelivery: PaceCLIOutputDelivery,
         images: [(data: Data, label: String)],
         systemPrompt: String,
         conversationHistory: [(userPlaceholder: String, assistantResponse: String)],
@@ -562,6 +571,16 @@ final class PaceLocalCLIPlannerClient: BuddyPlannerClient {
             userPrompt: userPrompt
         )
 
+        if let answerConnection, images.isEmpty, !isResearchTurn,
+            let answer = try await answerConnection.answer(
+                prompt: promptForStdin, everyday: modelIdentifier == "gpt-6-luna",
+                onSubmit: { outputDelivery.answerServerModel = $0 })
+        {
+            try Task.checkCancellation()
+            onTextChunk(answer)
+            return answer
+        }
+        try Task.checkCancellation()
         let workingDirectoryURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("pace-planner-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(

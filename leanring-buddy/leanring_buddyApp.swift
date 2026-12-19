@@ -242,6 +242,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                     sender.reply(toApplicationShouldTerminate: true)
                     return
                 }
+                await PaceCodexAnswerConnection.shared.shutdown()
                 await companionManager.codingSessionCoordinator.shutdown()
                 codingShutdownCompleted = true
                 sender.reply(toApplicationShouldTerminate: true)
