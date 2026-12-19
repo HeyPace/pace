@@ -889,6 +889,8 @@ nonisolated struct PaceFastActionParseResult {
     let spokenText: String
     let executionPlan: PaceActionExecutionPlan
 
+    var browserProcessIdentifier: Int32? = nil
+
     var scrollsAtPointer: Bool {
         let actions = executionPlan.flattenedActions
         guard actions.count == 1, case .scroll(_, _, nil) = actions[0] else { return false }
@@ -1067,6 +1069,34 @@ nonisolated enum PaceFastActionCommandParser {
         }
 
         return nil
+    }
+
+    // Only called for completed turns. A partial "go back" can still become "go back to the inbox".
+    @MainActor
+    static func parseBrowserNavigation(
+        transcript: String, frontmostApplication: () -> (bundleIdentifier: String?, processIdentifier: Int32)?
+    ) -> PaceFastActionParseResult? {
+        let shortcut: (key: String, feedback: String)
+        switch normalizeTranscript(transcript) {
+        case "go back", "go back a page":
+            shortcut = ("[", "going back.")
+        case "go forward", "go forward a page":
+            shortcut = ("]", "going forward.")
+        case "open find bar", "open the find bar", "show find bar", "show the find bar",
+            "find on this page", "find in this page", "search the page":
+            shortcut = ("f", "find ready.")
+        case "refresh this page", "refresh the page", "reload the page":
+            shortcut = ("r", "reloading.")
+        default:
+            return nil
+        }
+        guard let application = frontmostApplication(), let bundleIdentifier = application.bundleIdentifier,
+            PaceBrowserURLReader.supportsNavigationShortcuts(bundleIdentifier: bundleIdentifier)
+        else { return nil }
+        return PaceFastActionParseResult(
+            spokenText: shortcut.feedback,
+            executionPlan: .serial(actions: [.pressKey(name: shortcut.key, modifiers: [.command])]),
+            browserProcessIdentifier: application.processIdentifier)
     }
 
     private static func normalizeTranscript(_ transcript: String) -> String {

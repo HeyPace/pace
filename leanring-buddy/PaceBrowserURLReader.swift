@@ -35,6 +35,11 @@ enum PaceBrowserURLReader {
         "com.apple.Safari", "com.apple.SafariTechnologyPreview"
     ]
 
+    static func supportsNavigationShortcuts(bundleIdentifier: String) -> Bool {
+        safariBundleIDs.contains(bundleIdentifier) || chromiumBundleIDs.contains(bundleIdentifier)
+            || bundleIdentifier == "org.mozilla.firefox"
+    }
+
     static func currentTab() -> CapturedTab? {
         guard let frontApp = NSWorkspace.shared.frontmostApplication,
               let bundleID = frontApp.bundleIdentifier else {

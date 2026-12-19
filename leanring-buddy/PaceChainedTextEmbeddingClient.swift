@@ -84,10 +84,4 @@ extension PaceChainedTextEmbeddingClient {
             fallback: PaceAppleNLEmbeddingClient()
         )
     }
-
-    /// Voice/text routing is latency-sensitive and runs before the planner on
-    /// ordinary utterances. It must therefore use only an in-process embedder.
-    static func makeAutomationRoutingDefault() -> any PaceTextEmbedding {
-        makePaceDefault()
-    }
 }

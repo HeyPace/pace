@@ -1216,7 +1216,16 @@ extension CompanionManager {
                 ) {
                     let mutationCountBeforeExecution = actionExecutor.mutationLog.count
                     let toolObservations: [PaceActionExecutionObservation]
-                    if fastActionParseResult.scrollsAtPointer,
+                    if let browserProcessIdentifier = fastActionParseResult.browserProcessIdentifier,
+                        NSWorkspace.shared.frontmostApplication?.processIdentifier != browserProcessIdentifier
+                    {
+                        toolObservations = [
+                            .init(
+                                toolName: "key", summary: "The browser lost focus before the shortcut.",
+                                userFacingSummary: "The active app changed. Switch back to the browser and try again.",
+                                terminalReason: .staleApplicationTarget)
+                        ]
+                    } else if fastActionParseResult.scrollsAtPointer,
                         scrollTargetWindowNumber == nil
                             || actionExecutor.frontmostWindowNumberUnderPointer() != scrollTargetWindowNumber
                     {
@@ -2018,6 +2027,20 @@ extension CompanionManager {
         if let clarification = PaceIntentClarifier.clarification(for: transcript) {
             print("❔ Intent clarification: \(clarification.question)")
             handleClarificationTurn(transcript: transcript, clarification: clarification)
+            return
+        }
+        // Resolve exact navigation before a low-confidence prediction can announce cloud escalation.
+        if !requestsInteractiveDiagram && !requestsGeneratedImage, screenSuggestionContext == nil,
+            intentPrediction.route != .research, intentPrediction.route != .phoneLargeModel,
+            let navigation = PaceFastActionCommandParser.parseBrowserNavigation(
+                transcript: transcript, frontmostApplication: {
+                    guard let application = NSWorkspace.shared.frontmostApplication else { return nil }
+                    return (application.bundleIdentifier, application.processIdentifier)
+                })
+        {
+            handleFastLocalActionPath(
+                transcript: transcript, fastActionParseResult: navigation,
+                acceptedTurnIdentifier: acceptedTurnIdentifier)
             return
         }
         // Research escalation route — "research X" / "look into Y" /

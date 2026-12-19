@@ -182,7 +182,8 @@ extension CompanionManager {
         let match = await PaceAutomationNaturalLanguageMatcher.match(
             transcript: transcript,
             catalog: discoveredCatalog.catalog,
-            embedder: PaceChainedTextEmbeddingClient.makeAutomationRoutingDefault()
+            // Only authored phrases can run here. Fuzzy Power recovery has its own confirmation path.
+            embedder: nil
         )
         guard !Task.isCancelled else { return false }
 
