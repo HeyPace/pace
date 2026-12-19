@@ -401,6 +401,7 @@ struct PaceDialogueCurrentStatusView: View {
 }
 
 struct PaceChatComposer: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var companionManager: CompanionManager
     @ObservedObject var chatSession: PaceChatSession
     let appearance: PaceChatAppearance
@@ -419,7 +420,8 @@ struct PaceChatComposer: View {
                     .focused(focused).onSubmit(submit)
                     .accessibilityLabel(chatSession.activeThreadRootID == nil ? "Message Pace" : "Reply in thread")
                     .padding(.leading, 5).padding(.vertical, 6)
-                PaceChatVoiceControl(companionManager: companionManager)
+                PaceChatVoiceControl(companionManager: companionManager, appearance: appearance, isPrimary: empty)
+                    .animation(reduceMotion ? nil : .easeOut(duration: DS.Motion.micro), value: empty)
                 if companionManager.voiceState != .idle {
                     Button {
                         companionManager.cancelCurrentTurnFromPanel()
@@ -436,7 +438,8 @@ struct PaceChatComposer: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(empty ? DS.Colors.textTertiary : appearance.controlForeground)
                         .frame(width: 28, height: 28)
-                        .background(empty ? DS.Colors.surfaceRaised : appearance.controlColor, in: Circle())
+                        .background(empty ? Color.clear : appearance.controlColor, in: Circle())
+                        .animation(reduceMotion ? nil : .easeOut(duration: DS.Motion.micro), value: empty)
                 }
                 .buttonStyle(.plain).paceControlHoverHighlight(cornerRadius: 14, isEnabled: !empty)
                 .pointerCursor(isEnabled: !empty).keyboardShortcut(.return, modifiers: [.command])
@@ -447,11 +450,10 @@ struct PaceChatComposer: View {
             .padding(.horizontal, 7).padding(.vertical, 5)
             .background(DS.Colors.controlFill, in: RoundedRectangle(cornerRadius: DS.Radius.surface))
             .overlay {
-                if focused.wrappedValue {
-                    RoundedRectangle(cornerRadius: DS.Radius.surface)
-                        .strokeBorder(appearance.controlColor(existing: DS.Colors.textSecondary).opacity(0.72))
-                        .allowsHitTesting(false)
-                }
+                RoundedRectangle(cornerRadius: DS.Radius.surface)
+                    .strokeBorder(focused.wrappedValue ? appearance.controlColor : DS.Colors.borderSubtle)
+                    .animation(reduceMotion ? nil : .easeOut(duration: DS.Motion.micro), value: focused.wrappedValue)
+                    .allowsHitTesting(false)
             }
             let queued = companionManager.queuedRequestIDsInCurrentChat
             if !queued.isEmpty {
@@ -471,9 +473,13 @@ struct PaceChatComposer: View {
 private struct PaceChatVoiceControl: View {
     @ObservedObject var companionManager: CompanionManager
     @ObservedObject private var dictationManager: PacePushToTalkManager
+    let appearance: PaceChatAppearance
+    let isPrimary: Bool
 
-    init(companionManager: CompanionManager) {
+    init(companionManager: CompanionManager, appearance: PaceChatAppearance, isPrimary: Bool) {
         self.companionManager = companionManager
+        self.appearance = appearance
+        self.isPrimary = isPrimary
         _dictationManager = ObservedObject(wrappedValue: companionManager.buddyDictationManager)
     }
 
@@ -506,13 +512,19 @@ private struct PaceChatVoiceControl: View {
         case .preparingPracticeMicrophone:
             status("Preparing Japanese microphone", icon: "waveform")
         case .start:
-            control("Speak to Pace", icon: "mic", help: "Start voice input") {
+            control(
+                "Speak to Pace", icon: isPrimary ? "mic.fill" : "mic",
+                help:
+                    "Start voice input · Hold \(BuddyPushToTalkShortcut.currentShortcutOption.notchDisplayLabel) to speak",
+                tint: isPrimary ? appearance.controlForeground : DS.Colors.textSecondary,
+                fill: isPrimary ? appearance.controlColor : .clear
+            ) {
                 companionManager.handleMicrophoneButtonTapped()
             }
         case .finishRecording:
             control(
-                "Finish recording", icon: "mic.fill", help: "Finish recording and transcribe",
-                tint: DS.Colors.localSignal
+                "Finish recording", icon: "waveform", help: "Finish recording and transcribe",
+                tint: DS.Colors.textOnAccent, fill: DS.Colors.localSignal
             ) {
                 companionManager.handleMicrophoneButtonTapped()
             }
@@ -528,6 +540,7 @@ private struct PaceChatVoiceControl: View {
 
     private func control(
         _ title: String, icon: String, caption: String? = nil, help: String, tint: Color = DS.Colors.textSecondary,
+        fill: Color = .clear,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -536,9 +549,11 @@ private struct PaceChatVoiceControl: View {
                 if let caption { Text(caption).font(.caption).fixedSize() }
             }
             .foregroundStyle(tint)
-            .frame(minWidth: 28, minHeight: 28).contentShape(Rectangle())
+            .frame(minWidth: 28, minHeight: 28)
+            .background(fill, in: Capsule())
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).paceControlHoverHighlight(cornerRadius: DS.Radius.control)
+        .buttonStyle(.plain).paceControlHoverHighlight(cornerRadius: caption == nil ? 14 : DS.Radius.control)
         .pointerCursor().accessibilityLabel(title).help(help)
     }
 }
