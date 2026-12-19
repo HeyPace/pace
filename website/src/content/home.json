@@ -84,7 +84,7 @@
       "label": "explore what Pace can do",
       "href": "#automation"
     },
-    "note": "Public preview 0.3.21 · macOS 26+ · Apple Silicon. Start by typing a question.",
+    "note": "Public preview 0.3.22 · macOS 26+ · Apple Silicon. Start by typing a question.",
     "window": {
       "title": "Pace · Command Center",
       "src": "/images/command-center.webp",

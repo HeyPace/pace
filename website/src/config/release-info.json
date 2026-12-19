@@ -1,18 +1,31 @@
 {
   "latest": {
-    "version": "0.3.21",
-    "build": "21",
-    "title": "Pace 0.3.21",
-    "pubDate": "Thu, 26 Nov 2026 13:44:51 +0000",
-    "isoDate": "2026-11-26T13:44:51+00:00",
-    "displayDate": "Nov 26, 2026",
-    "downloadURL": "https://github.com/HeyPace/pace/releases/download/v0.3.21/Pace-0.3.21.dmg",
-    "length": 57073713,
-    "lengthMB": 54.4,
+    "version": "0.3.22",
+    "build": "22",
+    "title": "Pace 0.3.22",
+    "pubDate": "Sat, 19 Dec 2026 18:04:47 +0000",
+    "isoDate": "2026-12-19T18:04:47+00:00",
+    "displayDate": "Dec 19, 2026",
+    "downloadURL": "https://github.com/HeyPace/pace/releases/download/v0.3.22/Pace-0.3.22.dmg",
+    "length": 57250419,
+    "lengthMB": 54.6,
     "minimumSystemVersion": "26.0",
-    "edSignature": "j9QTEnZCrB3z9vb3Ga5H2FO6/tgb5Fk+Gse6zRtL4O1KBTntbav/pTC9FmMTjR/nz6dxs0o6lVZDKfd4h+AFAQ=="
+    "edSignature": "HdYL1HdUFbDqhkFePw5dHxvjJOwlSa4hIG03PXMJUlHnALg1F1RapematzFPL6n+fKz/yunXPKGyQ5FC4Tj0Aw=="
   },
   "releases": [
+    {
+      "version": "0.3.22",
+      "build": "22",
+      "title": "Pace 0.3.22",
+      "pubDate": "Sat, 19 Dec 2026 18:04:47 +0000",
+      "isoDate": "2026-12-19T18:04:47+00:00",
+      "displayDate": "Dec 19, 2026",
+      "downloadURL": "https://github.com/HeyPace/pace/releases/download/v0.3.22/Pace-0.3.22.dmg",
+      "length": 57250419,
+      "lengthMB": 54.6,
+      "minimumSystemVersion": "26.0",
+      "edSignature": "HdYL1HdUFbDqhkFePw5dHxvjJOwlSa4hIG03PXMJUlHnALg1F1RapematzFPL6n+fKz/yunXPKGyQ5FC4Tj0Aw=="
+    },
     {
       "version": "0.3.21",
       "build": "21",
@@ -129,22 +142,9 @@
       "lengthMB": 15.2,
       "minimumSystemVersion": "14.0",
       "edSignature": "g0y6hAowhCuqE15ki9HYCrxverZfU9MzwvPQODgIu8OwU8XeC72YWJqvloDvaFOEhVEeOHjE3Grg8HMjOyaeDQ=="
-    },
-    {
-      "version": "0.3.12",
-      "build": "12",
-      "title": "Pace 0.3.12",
-      "pubDate": "Sat, 13 Jun 2026 10:14:00 +0000",
-      "isoDate": "2026-06-13T10:14:00+00:00",
-      "displayDate": "Jun 13, 2026",
-      "downloadURL": "https://github.com/sarthakagrawal927/pace/releases/download/v0.3.12/Pace-0.3.12.zip",
-      "length": 15945391,
-      "lengthMB": 15.2,
-      "minimumSystemVersion": "14.0",
-      "edSignature": "BO3kr+Nl5KbmFrkFlRs6M+vWWbYmfGdZjHi3fENzvzvO3RK0vbIregOiChOf8QhchiIcT0cFOhB4i+nXYrscDA=="
     }
   ],
   "releasesPageURL": "https://github.com/HeyPace/pace/releases",
-  "sourceRevision": "2559bb2",
-  "generatedAt": "2026-11-29T13:39:54.189692Z"
+  "sourceRevision": "aba6e86",
+  "generatedAt": "2026-12-19T18:05:11.281973Z"
 }
