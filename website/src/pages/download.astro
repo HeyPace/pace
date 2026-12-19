@@ -7,14 +7,12 @@ import ScrollProgress from "../components/ScrollProgress.astro";
 import MouseSpotlight from "../components/MouseSpotlight.astro";
 import CursorFollower from "../components/CursorFollower.astro";
 import PageEnhancements from "../components/PageEnhancements.astro";
-import releaseInfo from "../config/release-info.json";
+import { websiteReleases } from "../config/website-releases";
 
 const description =
   "Download the HeyPace preview for Apple Silicon Macs on macOS 26. Review installation, permissions, local model setup and optional cloud planning before use.";
 
-const latest = releaseInfo.latest;
-const releases = releaseInfo.releases ?? [];
-const releasesPageURL = releaseInfo.releasesPageURL;
+const { latest, releases, releasesPageURL } = websiteReleases;
 ---
 
 <BaseLayout
@@ -80,7 +78,7 @@ const releasesPageURL = releaseInfo.releasesPageURL;
             </div>
 
             <div class="space-y-1">
-              {releases.map((r: any) => (
+              {releases.map((r) => (
                 <div class="flex items-center gap-4 py-3 border-b border-[var(--color-border-subtle)] last:border-0">
                   <span class="font-mono text-sm text-white tabular-nums w-20 shrink-0">
                     {r.version}

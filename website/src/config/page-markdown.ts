@@ -5,7 +5,7 @@ import { entries } from "./changelog-content";
 import { tiers, checkoutText } from "./pricing-content";
 import { groups, postureLine } from "./compared-content";
 import { competitors, comparisonRechecked, type Competitor } from "./competitors";
-import releaseInfo from "./release-info.json";
+import { websiteReleases } from "./website-releases";
 import { fragmentMarkdown } from "./source-fragments";
 
 const origin = "https://heypace.app";
@@ -44,7 +44,7 @@ export function changelogMarkdown() {
   return [fragmentMarkdown("changelog-intro"), ...entries.map((entry) => `## ${entry.title}\n\n${entry.date}\n\n${entry.outcomes.map((outcome) => `- ${outcome}`).join("\n")}`)].join("\n\n");
 }
 export function downloadMarkdown() {
-  const { latest, releases, releasesPageURL } = releaseInfo;
+  const { latest, releases, releasesPageURL } = websiteReleases;
   const lines = [fragmentMarkdown("download-intro", { version: latest?.version ?? "" })];
   if (latest) lines.push(`[Download Pace ${latest.version}](${latest.downloadURL})`, `${latest.lengthMB} MB · DMG`, `macOS ${latest.minimumSystemVersion}+ · Apple Silicon`, `Released ${latest.displayDate}`, fragmentMarkdown("download-offer", { promptLink: "/download/#first-prompt" }));
   lines.push(fragmentMarkdown("download-install", { version: latest?.version ?? "" }));

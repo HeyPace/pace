@@ -127,6 +127,15 @@ const textContent = download.match(/<p id="pace-example"[^>]*>([^<]+)<\/p>/)?.[1
 assert.ok(textContent);
 const downloadMarkdown = await (await request('/download.md')).text();
 assert.ok(downloadMarkdown.includes(textContent));
+const releaseLinks = (text) =>
+  [...text.matchAll(/https:\/\/github\.com\/[^/\s"]+\/pace\/releases\/download\/[^"\s)]+/gi)].map(([url]) => url);
+const installers = releaseLinks(download);
+assert.ok(installers.length > 1, 'Expected a primary download and release history');
+assert.equal(installers.length, download.match(/<a\b[^>]*\bdata-pace-release-download\b/g)?.length);
+assert.deepEqual(releaseLinks(downloadMarkdown), installers);
+for (const url of installers) {
+  assert.ok(url.startsWith('https://github.com/HeyPace/pace/releases/download/'), url);
+}
 assert.match(downloadMarkdown, /https:\/\/heypace\.app\/download\/#first-prompt/);
 assert.equal(download.match(/id="first-prompt"/g)?.length, 1);
 const promptLink = download.indexOf('href="#first-prompt"');
