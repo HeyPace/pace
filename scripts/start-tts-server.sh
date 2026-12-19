@@ -38,7 +38,9 @@ misaki_requirement="misaki[en]==0.9.4"
 if [[ "${1:-}" == "--install-japanese" || -f "$japanese_receipt" ]]; then
     misaki_requirement="misaki[en,ja]==0.9.4"
 fi
+# Misaki loads curated-transformers, which still uses torch.jit.script (removed in 2.16).
 uvx_arguments=(--python 3.11
+    --with "torch==2.15.0"
     --with "uvicorn==0.54.0"
     --with "fastapi==0.163.0"
     --with "python-multipart==0.0.33"
