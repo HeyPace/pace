@@ -20,6 +20,39 @@ struct PaceUtteranceEndpointDetectorTests {
         #expect(feed(&detector, level: 0.001, seconds: 5).isEmpty)
     }
 
+    @Test func clearHandsFreeSpeechEndsAfterSevenTenthsOfASecondOfQuiet() {
+        var detector = PaceUtteranceEndpointDetector(captureMode: .handsFree)
+        #expect(feed(&detector, level: 0.08, seconds: 0.4).isEmpty)
+        #expect(feed(&detector, level: 0.001, seconds: 0.68).isEmpty)
+        #expect(feed(&detector, level: 0.001, seconds: 0.02) == [.speechPause])
+        #expect(feed(&detector, level: 0, seconds: 2).isEmpty)
+    }
+
+    @Test func resumedClearSpeechKeepsFullPauseWindow() {
+        var detector = PaceUtteranceEndpointDetector(captureMode: .handsFree)
+        #expect(feed(&detector, level: 0.08, seconds: 0.4).isEmpty)
+        #expect(feed(&detector, level: 0, seconds: 0.6).isEmpty)
+        #expect(feed(&detector, level: 0.08, seconds: 0.4).isEmpty)
+        #expect(feed(&detector, level: 0, seconds: 0.9).isEmpty)
+        #expect(feed(&detector, level: 0, seconds: 0.12) == [.speechPause])
+    }
+
+    @Test func softRestartBetweenThresholdsKeepsFullPauseWindow() {
+        var detector = PaceUtteranceEndpointDetector(captureMode: .handsFree)
+        #expect(feed(&detector, level: 0.08, seconds: 0.4).isEmpty)
+        #expect(feed(&detector, level: 0, seconds: 0.5).isEmpty)
+        #expect(feed(&detector, level: 0.004, seconds: 0.06).isEmpty)
+        #expect(feed(&detector, level: 0, seconds: 0.9).isEmpty)
+        #expect(feed(&detector, level: 0, seconds: 0.12) == [.speechPause])
+    }
+
+    @Test func roomNoiseDoesNotQualifyForShorterPause() {
+        var detector = PaceUtteranceEndpointDetector(captureMode: .handsFree)
+        #expect(feed(&detector, level: 0.08, seconds: 0.4).isEmpty)
+        #expect(feed(&detector, level: 0.004, seconds: 1).isEmpty)
+        #expect(feed(&detector, level: 0.004, seconds: 1) == [.speechPause])
+    }
+
     @Test func resumedSpeechResetsThePauseClock() {
         var detector = PaceUtteranceEndpointDetector(captureMode: .handsFree)
         #expect(feed(&detector, level: 0.02, seconds: 0.3).isEmpty)

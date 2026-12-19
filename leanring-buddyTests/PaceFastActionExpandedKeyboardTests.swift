@@ -17,6 +17,40 @@ import Testing
 
 struct PaceFastActionExpandedKeyboardTests {
 
+    @MainActor @Test func browserShortcutsRequireFinalExactPhrasesAndBrowserFocus() {
+        for (phrase, key) in [
+            ("Hey Pace go back.", "["), ("go forward", "]"), ("open the find bar", "f"), ("refresh this page", "r"),
+        ] {
+            #expect(PaceFastActionCommandParser.parse(transcript: phrase, isFinalTranscript: false) == nil)
+            for bundleIdentifier in ["com.apple.Safari", "com.google.Chrome", "org.mozilla.firefox"] {
+                let result = PaceFastActionCommandParser.parseBrowserNavigation(
+                    transcript: phrase, frontmostApplication: { (bundleIdentifier, 42) })
+                #expect(result?.browserProcessIdentifier == 42)
+                guard case .pressKey(let name, let modifiers)? = result?.executionPlan.flattenedActions.first else {
+                    Issue.record("Missing browser shortcut for \(phrase)")
+                    continue
+                }
+                #expect(name == key)
+                #expect(PaceActionExecutor.virtualKeyCode(forKeyName: name) != nil)
+                #expect(modifiers == [.command])
+            }
+            for bundleIdentifier in ["com.apple.dt.Xcode", "com.apple.mail", nil] {
+                #expect(
+                    PaceFastActionCommandParser.parseBrowserNavigation(
+                        transcript: phrase, frontmostApplication: { (bundleIdentifier, 42) }) == nil)
+            }
+        }
+        for phrase in ["forward", "go back to the inbox", "open the find bar and type hello"] {
+            #expect(
+                PaceFastActionCommandParser.parseBrowserNavigation(
+                    transcript: phrase,
+                    frontmostApplication: {
+                        Issue.record("Unnecessary app lookup")
+                        return nil
+                    }) == nil)
+        }
+    }
+
     @Test func lockScreenPhrasesShortCircuitToControlCommandQ() async throws {
         let phrases = [
             "lock", "lock my mac", "lock the mac",

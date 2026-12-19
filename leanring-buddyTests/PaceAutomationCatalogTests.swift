@@ -225,6 +225,21 @@ struct PaceAutomationDefinitionTests {
 }
 
 struct PaceAutomationCatalogTests {
+    @Test func invocationPhrasesPreserveWordBoundariesAndUnicodeFolding() {
+        for (phrase, expected) in [
+            ("  --HELLO...Pace_19! ", "hello pace 19"), ("A\tZ9\r\n0", "a z9 0"),
+            ("!?_", ""), ("Café Déjà VU", "cafe deja vu"), ("東京 42", "東京 42"),
+        ] {
+            #expect(PaceAutomationNaturalLanguageMatcher.normalizedPhrase(phrase) == expected)
+        }
+    }
+
+    @Test func bundledCatalogMatchesFreshDecode() {
+        let installed = PaceAutomationDefinitionLibrary.loadBundledDefinitions()
+        #expect(!installed.isEmpty)
+        #expect(installed == PaceAutomationDefinitionLibrary.loadBundledDefinitions(allowSourceTreeFallback: true))
+    }
+
     @Test func everyBundledInvocationPhraseSelectsItsOwnAutomation() async throws {
         let definitions = PaceAutomationDefinitionLibrary.loadBundledDefinitions(
             bundle: .main,

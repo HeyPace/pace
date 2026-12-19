@@ -22,7 +22,7 @@ struct PaceOnboardingView: View {
     @FocusState private var commandFieldIsFocused: Bool
 
     @State private var stateModel: PaceOnboardingStateModel
-    @State private var commandText = "Open Notes and start a weekly plan"
+    @State private var commandText = PaceOnboardingStateModel.sampleQuestion
     @State private var submittedCommandText: String?
     @State private var assistantMessageCountBeforeSubmission = 0
     @State private var actionIdentifiersBeforeSubmission: Set<UUID> = []
@@ -208,7 +208,7 @@ struct PaceOnboardingView: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 Text(
-                    "Hold \(BuddyPushToTalkShortcut.currentShortcutOption.notchDisplayLabel) to speak. Pace transcribes on this Mac. You choose whether its planner can work off-device."
+                    "Type a question or hold \(BuddyPushToTalkShortcut.currentShortcutOption.notchDisplayLabel) to speak. Voice transcription stays on your Mac. You control cloud access."
                 )
                 .font(DS.Typography.body)
                     .foregroundStyle(DS.Colors.textSecondary)
@@ -216,10 +216,16 @@ struct PaceOnboardingView: View {
                     .frame(maxWidth: 430, alignment: .leading)
                     .padding(.top, 22)
 
-                primaryButton("Continue", systemImage: "arrow.right") {
-                    advanceFromIgnition()
+                HStack(spacing: 10) {
+                    primaryButton("Try typing", systemImage: "keyboard") {
+                        stateModel.send(.tryTyping)
+                        saveCurrentCheckpoint()
+                    }
+                    .keyboardShortcut(.return, modifiers: [])
+                    secondaryButton("Set up voice") {
+                        advanceFromIgnition()
+                    }
                 }
-                .keyboardShortcut(.return, modifiers: [])
                 .padding(.top, 34)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -243,6 +249,7 @@ struct PaceOnboardingView: View {
             }
             .frame(width: 280)
         }
+        .frame(maxWidth: 820)
         .padding(.horizontal, 64)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -708,7 +715,9 @@ struct PaceOnboardingView: View {
 
     private var latestResponseText: String? {
         guard submittedCommandText != nil else { return nil }
-        return chatSession.messages.last(where: { $0.role == .pace })?.body
+        let replies = chatSession.messages.filter { $0.role == .pace }
+        guard replies.count > assistantMessageCountBeforeSubmission else { return nil }
+        return replies.last?.body
     }
 
     private var firstCommandStatusDetail: String {

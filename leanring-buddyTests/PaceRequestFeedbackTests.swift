@@ -139,6 +139,68 @@ struct PaceRequestFeedbackTests {
         withExtendedLifetime(observation) {}
     }
 
+    @Test func typedWelcomeQuestionAndFollowUpWorkWithoutVoicePermissions() async throws {
+        let (root, manager, _, _) = try PacePowerManagerTests().fixture()
+        defer {
+            manager.cancelActiveTurnTasks()
+            try? FileManager.default.removeItem(at: root)
+        }
+        manager.hasMicrophonePermission = false
+        manager.hasSpeechRecognitionPermission = false
+        manager.isTranscriptionModelReady = false
+        manager.conversationLanguageMode = .standard
+        manager.isOverlayVisible = true
+        manager.responseOverlayManager.setAnnotationsEnabled(false)
+        manager.useLocalVLMForScreenContext = false
+        manager.fastEverydayAnswersEnabled = false
+        for (question, expected) in [(PaceOnboardingStateModel.sampleQuestion, "611"), ("25 times 4", "100")] {
+            manager.submitChatTranscriptFromDeepLink(question)
+            let deadline = ContinuousClock.now + .seconds(3)
+            while ContinuousClock.now < deadline {
+                if manager.voiceState == .idle, manager.chatSession.messages.last?.body == expected { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(manager.chatSession.messages.last?.body == expected)
+            #expect(manager.voiceState == .idle)
+            #expect(!manager.buddyDictationManager.isDictationInProgress)
+        }
+    }
+
+    @Test func unreadyFollowUpDoesNotCancelAnActiveReply() throws {
+        let (root, manager, _, _) = try PacePowerManagerTests().fixture()
+        defer {
+            manager.cancelActiveTurnTasks()
+            try? FileManager.default.removeItem(at: root)
+        }
+        manager.isTranscriptionModelReady = false
+        manager.voiceState = .responding
+        let reply = Task<Void, Never> { await Task.yield() }
+        manager.currentResponseTask = reply
+        manager.handleShortcutTransition(.pressed)
+        manager.handleShortcutTransition(.released)
+        #expect(!reply.isCancelled)
+        #expect(manager.voiceState == .responding)
+        #expect(!manager.responseOverlayManager.isListeningForAudio)
+    }
+
+    @Test func replacingAnOverlayCancelsThePreviousSpeechPoll() async throws {
+        let overlay = CompanionResponseOverlayManager()
+        defer { overlay.hideOverlay() }
+        var pollStarted = false
+        var pollCancelled = false
+        overlay.finishStreaming {
+            pollStarted = true
+            do { try await Task.sleep(for: .seconds(5)) } catch { pollCancelled = true }
+            return false
+        }
+        let deadline = ContinuousClock.now + .seconds(1)
+        while !pollStarted && ContinuousClock.now < deadline { await Task.yield() }
+        #expect(pollStarted)
+        overlay.finishStreaming()
+        while !pollCancelled && ContinuousClock.now < deadline { await Task.yield() }
+        #expect(pollCancelled)
+    }
+
     @Test func rejectedVoiceStartStillShowsPassiveFeedbackAndNeverClaimsCapture() throws {
         let (root, manager, _, _) = try PacePowerManagerTests().fixture()
         defer {

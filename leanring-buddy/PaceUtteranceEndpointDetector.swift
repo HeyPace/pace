@@ -18,6 +18,7 @@ nonisolated struct PaceUtteranceEndpointConfiguration {
     var silenceToNoiseRatio: Float = 1.7
     var minimumSpeechDuration: TimeInterval = 0.12
     var trailingSilenceDuration: TimeInterval = 1
+    var clearSpeechPauseDuration: TimeInterval = 0.70
     var noSpeechTimeout: TimeInterval = 8
     var maximumDuration: TimeInterval = 45
 }
@@ -32,6 +33,9 @@ nonisolated struct PaceUtteranceEndpointDetector {
     private var consecutiveSpeechDuration: TimeInterval = 0
     private var trailingSilenceDuration: TimeInterval = 0
     private var noiseFloorRMS: Float = 0.001
+    private var clearSpeechDuration: TimeInterval = 0
+    private var quietTailDuration: TimeInterval = 0
+    private var resumedAfterPause = false
 
     init(
         captureMode: PaceDictationCaptureMode,
@@ -56,13 +60,25 @@ nonisolated struct PaceUtteranceEndpointDetector {
 
         let speechThreshold = max(configuration.minimumSpeechRMS, noiseFloorRMS * configuration.speechToNoiseRatio)
         let silenceThreshold = max(configuration.minimumSilenceRMS, noiseFloorRMS * configuration.silenceToNoiseRatio)
+        // Even a soft restart after a mid-sentence pause warrants the full pause window.
+        if trailingSilenceDuration >= 0.30 && rootMeanSquare > silenceThreshold { resumedAfterPause = true }
         if rootMeanSquare >= speechThreshold {
+            if rootMeanSquare >= speechThreshold * 6 {
+                // One long buffer containing a transient must not qualify on its own.
+                clearSpeechDuration += min(audioDuration, 0.10)
+            }
+            quietTailDuration = 0
             consecutiveSpeechDuration += audioDuration
             if consecutiveSpeechDuration >= configuration.minimumSpeechDuration {
                 hasDetectedSpeech = true
             }
             trailingSilenceDuration = 0
         } else {
+            if hasDetectedSpeech && rootMeanSquare <= min(silenceThreshold, configuration.minimumSilenceRMS) {
+                quietTailDuration += audioDuration
+            } else {
+                quietTailDuration = 0
+            }
             consecutiveSpeechDuration = 0
             let adaptationWeight = Float(audioDuration / (0.5 + audioDuration))
             noiseFloorRMS += (rootMeanSquare - noiseFloorRMS) * adaptationWeight
@@ -78,6 +94,10 @@ nonisolated struct PaceUtteranceEndpointDetector {
             reason = .maximumDuration
         } else if !hasDetectedSpeech, elapsedDuration >= configuration.noSpeechTimeout {
             reason = .noSpeech
+        } else if hasDetectedSpeech, !resumedAfterPause, clearSpeechDuration >= 0.24,
+            quietTailDuration >= configuration.clearSpeechPauseDuration
+        {
+            reason = .speechPause
         } else if hasDetectedSpeech, trailingSilenceDuration >= configuration.trailingSilenceDuration {
             reason = .speechPause
         } else {

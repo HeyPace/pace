@@ -330,6 +330,27 @@ nonisolated enum PaceAutomationNaturalLanguageMatcher {
     }
 
     static func normalizedPhrase(_ phrase: String) -> String {
+        // Most invocation names are ASCII. Avoid locale folding and per-scalar strings on that path.
+        if phrase.utf8.allSatisfy({ $0 < 128 }) {
+            let uppercase = UInt8(ascii: "A")...UInt8(ascii: "Z")
+            let lowercase = UInt8(ascii: "a")...UInt8(ascii: "z")
+            let digits = UInt8(ascii: "0")...UInt8(ascii: "9")
+            var normalizedBytes: [UInt8] = []
+            normalizedBytes.reserveCapacity(phrase.utf8.count)
+            var needsSpace = false
+            for byte in phrase.utf8 {
+                guard uppercase.contains(byte) || lowercase.contains(byte) || digits.contains(byte) else {
+                    needsSpace = !normalizedBytes.isEmpty
+                    continue
+                }
+                if needsSpace { normalizedBytes.append(UInt8(ascii: " ")) }
+                needsSpace = false
+                let lowercasedByte =
+                    uppercase.contains(byte) ? byte - uppercase.lowerBound + lowercase.lowerBound : byte
+                normalizedBytes.append(lowercasedByte)
+            }
+            return String(decoding: normalizedBytes, as: UTF8.self)
+        }
         let foldedPhrase = phrase.folding(
             options: [.caseInsensitive, .diacriticInsensitive],
             locale: Locale(identifier: "en_US_POSIX")

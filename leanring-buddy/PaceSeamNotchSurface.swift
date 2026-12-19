@@ -134,16 +134,25 @@ struct PaceSeamNotchHeader: View {
             let wingWidth = max(0, (geometry.size.width - physicalHousingWidth) / 2)
             HStack(spacing: 0) {
                 wingButton(
-                    label: signalState == .listening ? "Finish recording" : "Start voice input",
+                    label: signalState == .listening
+                        ? "Finish recording" : signalState == .speaking ? "Interrupt and speak" : "Start voice input",
                     shortcutHint: "Hold \(BuddyPushToTalkShortcut.currentShortcutOption.notchDisplayLabel) to speak",
                     action: onBrandTap
                 ) {
-                    Image(systemName: signalState == .listening ? "mic.fill" : "mic")
-                        .font(.system(size: 16, weight: .regular))
+                    Image(systemName: voiceSymbol)
+                        .font(.system(size: 16, weight: .medium))
                         .accessibilityHidden(true)
-                        .foregroundStyle(signalState == .listening ? DS.Colors.localSignal : Color.white.opacity(0.94))
+                        .foregroundStyle(voiceTint)
+                        .symbolEffect(
+                            .variableColor.iterative, options: .repeating,
+                            isActive: !reduceMotion && signalState == .listening
+                        )
+                        .symbolEffect(
+                            .pulse, options: .repeating,
+                            isActive: !reduceMotion && (signalState == .understanding || signalState == .speaking)
+                        )
                         .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
-                        .animation(.easeOut(duration: DS.Motion.micro), value: signalState == .listening)
+                        .animation(reduceMotion ? nil : .easeOut(duration: DS.Motion.micro), value: voiceSymbol)
                         .fixedSize()
                         .frame(width: min(40, wingWidth), height: physicalHousingHeight)
                 }
@@ -219,6 +228,23 @@ struct PaceSeamNotchHeader: View {
             }
         }
         .frame(height: physicalHousingHeight)
+    }
+
+    private var voiceSymbol: String {
+        switch signalState {
+        case .listening: "waveform"
+        case .understanding: "mic.fill"
+        case .speaking: "mic.and.signal.meter"
+        default: "mic"
+        }
+    }
+
+    private var voiceTint: Color {
+        switch signalState {
+        case .listening: DS.Colors.localSignal
+        case .understanding, .speaking: isOffDeviceTurn ? DS.Colors.offDeviceSignal : DS.Colors.localSignal
+        default: Color.white.opacity(0.94)
+        }
     }
 
     @ViewBuilder

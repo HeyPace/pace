@@ -17,6 +17,7 @@ nonisolated enum PaceCodingTransportEvent: Sendable {
 actor PaceCodingAppServerTransport: PaceCodingTransport {
     private let executable: URL?
     private let workingDirectory: URL
+    private let isAnswerPlanner: Bool
     private let discoverMCPOverrides: (@Sendable (URL, URL) async throws -> [String: PaceMCPJSONValue])?
     private var metadataTask: Task<[String: PaceMCPJSONValue], any Error>?
     private var process: Process?
@@ -35,8 +36,10 @@ actor PaceCodingAppServerTransport: PaceCodingTransport {
 
     init(
         executable: URL? = PaceLocalCLIPlannerClient.resolveExecutable(named: "codex"), workingDirectory: URL,
+        isAnswerPlanner: Bool = false,
         discoverMCPOverrides: (@Sendable (URL, URL) async throws -> [String: PaceMCPJSONValue])? = nil
     ) {
+        self.isAnswerPlanner = isAnswerPlanner
         self.executable = executable
         self.workingDirectory = workingDirectory
         self.discoverMCPOverrides = discoverMCPOverrides
@@ -50,9 +53,10 @@ actor PaceCodingAppServerTransport: PaceCodingTransport {
         guard process == nil else { return }
         guard let executable else { throw PaceCodingError.unavailable }
         guard metadataTask == nil else { throw PaceCodingError.busy }
-        let metadata = Task { [discoverMCPOverrides, workingDirectory] in
+        let metadata = Task { [discoverMCPOverrides, workingDirectory, isAnswerPlanner] in
             if let discoverMCPOverrides { return try await discoverMCPOverrides(executable, workingDirectory) }
-            return try await Self.disabledMCPOverrides(executable: executable, cwd: workingDirectory)
+            return try await Self.disabledMCPOverrides(
+                executable: executable, cwd: workingDirectory, timeout: isAnswerPlanner ? 25 : 5)
         }
         metadataTask = metadata
         let overrides: [String: PaceMCPJSONValue]
@@ -74,7 +78,8 @@ actor PaceCodingAppServerTransport: PaceCodingTransport {
         let outputPipe = Pipe()
         process.executableURL = executable
         process.currentDirectoryURL = workingDirectory
-        process.arguments = ["app-server", "--stdio"] + Self.arguments(mcpOverrides: overrides)
+        process.arguments =
+            ["app-server", "--stdio"] + Self.arguments(mcpOverrides: overrides, isAnswerPlanner: isAnswerPlanner)
         process.standardInput = inputPipe
         process.standardOutput = outputPipe
         process.standardError = FileHandle.nullDevice
@@ -96,7 +101,9 @@ actor PaceCodingAppServerTransport: PaceCodingTransport {
             _ = try await request(
                 "initialize",
                 params: [
-                    "clientInfo": .object(["name": .string("pace_coding"), "version": .string("1")]),
+                    "clientInfo": .object([
+                        "name": .string(isAnswerPlanner ? "pace_answers" : "pace_coding"), "version": .string("1"),
+                    ]),
                     "capabilities": .object(["experimentalApi": .bool(true)]),
                 ])
             try write(["method": .string("initialized"), "params": .object([:])])
@@ -114,11 +121,14 @@ actor PaceCodingAppServerTransport: PaceCodingTransport {
         var outcome = "failed"
         var model = "configured"
         defer {
-            PaceAPIAuditLog.shared.record(
-                subsystem: "coding.codex.appserver", operation: method,
-                target: "codex.app-server", durationMilliseconds: Int(Date().timeIntervalSince(startedAt) * 1000),
-                outcome: outcome, detail: "model=\(model) retained=true workspaceWrite=true network=false reviewer=user"
-            )
+            if !isAnswerPlanner {
+                PaceAPIAuditLog.shared.record(
+                    subsystem: "coding.codex.appserver", operation: method,
+                    target: "codex.app-server", durationMilliseconds: Int(Date().timeIntervalSince(startedAt) * 1000),
+                    outcome: outcome,
+                    detail: "model=\(model) retained=true workspaceWrite=true network=false reviewer=user"
+                )
+            }
         }
         let response = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -241,20 +251,32 @@ actor PaceCodingAppServerTransport: PaceCodingTransport {
         continuation.finish()
     }
 
-    nonisolated static func arguments(mcpOverrides: [String: PaceMCPJSONValue]) -> [String] {
+    nonisolated static func arguments(mcpOverrides: [String: PaceMCPJSONValue], isAnswerPlanner: Bool = false)
+        -> [String]
+    {
         var arguments: [String] = []
         for feature in ["hooks", "apps", "browser_use", "computer_use", "multi_agent", "image_generation"] {
             arguments += ["--disable", feature]
         }
         var config = mcpOverrides
         config["web_search"] = .string("disabled")
-        config["approval_policy"] = .string("on-request")
-        config["approvals_reviewer"] = .string("user")
-        config["sandbox_mode"] = .string("workspace-write")
-        config["sandbox_workspace_write.network_access"] = .bool(false)
-        config["sandbox_workspace_write.exclude_tmpdir_env_var"] = .bool(true)
-        config["sandbox_workspace_write.exclude_slash_tmp"] = .bool(true)
-        config["sandbox_workspace_write.writable_roots"] = .array([])
+        if isAnswerPlanner {
+            for feature in ["shell_tool", "plugins", "shell_snapshot"] {
+                arguments += ["--disable", feature]
+            }
+            config["skills.bundled.enabled"] = .bool(false)
+            config["model_provider"] = .string("openai")
+            config["approval_policy"] = .string("never")
+            config["sandbox_mode"] = .string("read-only")
+        } else {
+            config["approval_policy"] = .string("on-request")
+            config["approvals_reviewer"] = .string("user")
+            config["sandbox_mode"] = .string("workspace-write")
+            config["sandbox_workspace_write.network_access"] = .bool(false)
+            config["sandbox_workspace_write.exclude_tmpdir_env_var"] = .bool(true)
+            config["sandbox_workspace_write.exclude_slash_tmp"] = .bool(true)
+            config["sandbox_workspace_write.writable_roots"] = .array([])
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
         for key in config.keys.sorted() {
@@ -266,8 +288,8 @@ actor PaceCodingAppServerTransport: PaceCodingTransport {
         return arguments
     }
 
-    private nonisolated static func disabledMCPOverrides(executable: URL, cwd: URL) async throws -> [String:
-        PaceMCPJSONValue]
+    private nonisolated static func disabledMCPOverrides(executable: URL, cwd: URL, timeout: Int) async throws
+        -> [String: PaceMCPJSONValue]
     {
         // The CLI's metadata command supplies the effective server inventory. Only name and transport
         // are retained. Never persist or log its wire output, environment, URLs or credential fields.
@@ -281,12 +303,12 @@ actor PaceCodingAppServerTransport: PaceCodingTransport {
         let control = PaceCLIProcessControl()
         let worker = Task.detached { () throws -> Data in
             try control.launch(process)
-            let timeout = Task.detached {
-                try? await Task.sleep(for: .seconds(5))
+            let deadline = Task.detached {
+                try? await Task.sleep(for: .seconds(timeout))
                 if !Task.isCancelled { control.stop(timedOut: true) }
             }
             defer {
-                timeout.cancel()
+                deadline.cancel()
                 control.finished()
             }
             let data = pipe.fileHandleForReading.readDataToEndOfFile()

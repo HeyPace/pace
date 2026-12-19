@@ -744,6 +744,20 @@ final class PaceNativeInterfaceModelTests: XCTestCase {
         XCTAssertFalse(stateModel.shouldPresentAutomatically)
     }
 
+    func testTypedStartOffersAnEditableLocalQuestionBeforePermissions() {
+        var model = PaceOnboardingStateModel(
+            storedCompletionVersion: nil, legacyCompletionFlag: false, storedCheckpoint: nil)
+        model.send(.tryTyping)
+        XCTAssertEqual(model.stage, .firstCommand)
+        XCTAssertEqual(model.checkpointValue, PaceOnboardingStage.firstCommand.rawValue)
+        let answer = PaceDeterministicAnswerParser.parse(transcript: PaceOnboardingStateModel.sampleQuestion)
+        XCTAssertEqual(answer?.spokenText, "611")
+        model.send(.firstValue(.failed))
+        XCTAssertEqual(model.stage, .firstCommand)
+        model.send(.goBack)
+        XCTAssertEqual(model.stage, .permissions)
+    }
+
     func testOnboardingResumesAtStoredCheckpoint() {
         let stateModel = PaceOnboardingStateModel(
             storedCompletionVersion: nil,
