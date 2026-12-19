@@ -18,13 +18,13 @@ const pathname = "/pricing";
 const siteOrigin = Astro.site ?? "https://heypace.app";
 const pricingURL = new URL(canonicalPublicPagePath(pathname), siteOrigin).toString();
 
-// The Product represents the local model bundle sold on this page.
+// Describe the optional bundle and its confirmed purchase terms.
 const productSchema = {
   "@context": "https://schema.org",
   "@type": "Product",
   name: "HeyPace local model bundle",
   description:
-    "HeyPace for macOS with bundled local models for planning, screen reading, and speech.",
+    `Optional one-time local model bundle for macOS. The free preview already exposes the MLX planner. ${checkoutText} Bundle contents, delivery, included updates, support and refund terms are confirmed before payment.`,
   brand: { "@type": "Brand", name: "HeyPace" },
   image: new URL(commandCenter.src, siteOrigin).toString(),
   url: pricingURL,
@@ -32,7 +32,6 @@ const productSchema = {
     "@type": "Offer",
     price: paceBundlePrice,
     priceCurrency: "USD",
-    availability: "https://schema.org/InStock",
     url: pricingURL,
   },
 };

@@ -37,5 +37,20 @@ const robots = await readFile(resolve(root, "robots.txt"), "utf8");
 assert.ok(!robots.split("\n").includes("Disallow: /api"), "Do not prefix-block the public /api-ai.json catalog");
 assert.ok((await readFile(resolve(root,"llms.txt"),"utf8")).includes("No CLI tool is currently available"));
 
+// The public Product must describe confirmed purchase terms rather than infer inventory.
+const pricing = await readFile(resolve(root, "pricing/index.html"), "utf8");
+const products = [...pricing.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)]
+  .map((match) => JSON.parse(match[1]))
+  .filter((entry) => entry["@type"] === "Product");
+assert.equal(products.length, 1);
+const [bundle] = products;
+assert.equal(bundle.name, "HeyPace local model bundle");
+assert.equal(bundle.offers.price, 29);
+assert.equal(bundle.offers.priceCurrency, "USD");
+assert.equal(Object.hasOwn(bundle.offers, "availability"), false);
+assert.match(bundle.description, /free preview already exposes the MLX planner/);
+assert.match(bundle.description, /Bundle contents, delivery, included updates, support and refund terms are confirmed before payment/);
+assert.doesNotMatch(bundle.description, /bundled local models for planning, screen reading, and speech/);
+
 assert.equal(descriptionFromMarkdown("<!-- internal -->\n\nRead [PROJECT_STATUS.md](../PROJECT_STATUS.md) and `SETUP_LOCAL.md`.", "Title"), "Read PROJECT_STATUS.md and SETUP_LOCAL.md.");
 for (const route of routes) assert.ok(!route.description.includes("<!--"), route.path);
