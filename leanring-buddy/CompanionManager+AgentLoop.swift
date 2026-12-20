@@ -1246,7 +1246,7 @@ extension CompanionManager {
                     }
                     guard isActiveTurn(turnLease) else { return }
                     if let learnedLaunch {
-                        PaceLaunchLearning.shared.record(learnedLaunch, observations: toolObservations)
+                        self.launchLearning.record(learnedLaunch, observations: toolObservations)
                     }
                     confirmedSingleAction = PaceCompletedTurnCounter.isConfirmedSingleAction(
                         plan: fastActionParseResult.executionPlan, observations: toolObservations)
@@ -1289,7 +1289,7 @@ extension CompanionManager {
                         await streamingSentenceTTSPipeline.flushFinal(finalSpokenText: userFeedbackText)
                     }
                 } else {
-                    if let learnedLaunch { PaceLaunchLearning.shared.record(learnedLaunch, observations: []) }
+                    if let learnedLaunch { self.launchLearning.record(learnedLaunch, observations: []) }
                     fastPathDispatchSummaryForDebug = "denied by user"
                     completedActionFeedback = "Stopped: approval was denied. The requested actions were not performed."
                     currentTurnHUDState = .failed("Approval denied")
@@ -2047,7 +2047,7 @@ extension CompanionManager {
         if !requestsInteractiveDiagram && !requestsGeneratedImage, screenSuggestionContext == nil,
             catalogSelection == nil, intentPrediction.route != .research, intentPrediction.route != .phoneLargeModel,
             acceptedTurnIdentifier != nil, actionExecutor.actionsAreEnabled,
-            let match = PaceLaunchLearning.shared.route(transcript)
+            let match = self.launchLearning.route(transcript)
         {
             handleFastLocalActionPath(
                 transcript: transcript, fastActionParseResult: match.command,
@@ -3322,7 +3322,7 @@ extension CompanionManager {
                         !userDeniedActionApproval, actionExecutor.actionsAreEnabled, isActiveTurn(turnLease),
                         acceptedTurnIdentifier != nil
                     {
-                        PaceLaunchLearning.shared.observe(
+                        self.launchLearning.observe(
                             transcript, plannerMilliseconds: plannerSectionElapsedMs,
                             plan: actionParseResult.executionPlan, observations: toolObservations)
                     }

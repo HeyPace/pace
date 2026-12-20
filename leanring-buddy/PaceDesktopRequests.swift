@@ -206,7 +206,8 @@ extension PaceActionExecutor {
         return .init(
             toolName: "open_url",
             summary:
-                "Opened \(request.url ?? request.browserName) in \(request.browserName)\(request.chromeProfile.map { " (\($0) profile)" } ?? "")."
+                "Opened \(request.url ?? request.browserName) in \(request.browserName)\(request.chromeProfile.map { " (\($0) profile)" } ?? "").",
+            didOpenURL: request.url != nil
         )
     }
 

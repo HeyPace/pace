@@ -276,7 +276,7 @@ This is the per-file reference for Pace's source, scripts, and bundled resources
 | `PaceAgentLab.swift` | ~110 | Timed spans, native contract checks and cancellation simulation. |
 | `PaceLaunchLearning.swift` | ~145 | Learn bounded app and site launch patterns from slow successful requests and withdraw failed shortcuts. |
 | `PaceSearchExperiment.swift` | ~95 | Local paired Power search ranking, opt-in evidence and rollback. |
-| `leanring-buddyTests/PaceAgentAdminTests.swift` | ~310 | Exercise measurements, policy checks, ranking, persistence and rendering. |
+| `leanring-buddyTests/PaceAgentAdminTests.swift` | ~365 | Exercise measurements, policy checks, launch routing, rollback, ranking, persistence and rendering. |
 | `scripts/run-fork.sh` | ~25 | Prepare and open an ad-hoc signed local build without installing it. |
 | `PaceDebugSettingsTab.swift` | ~210 | Agent admin raw trace view. Renders `recentToolCallDebugRecords` as per-turn cards (lane badge, routing, planner path, element count, what-you-heard-vs-screen, raw planner output, parsed tool calls, dispatch). Read-only diagnostics; a Clear button calls `CompanionManager.clearToolCallDebugRecords()`. |
 | `PaceToolPreflight.swift` | ~230 | Pure preflight checks for local tool plans. Reports disabled actions, missing Accessibility/Calendar/Reminders permissions, Automation prompt warnings, and missing configured MCP server names before approval/execution. |

@@ -278,11 +278,14 @@ extension PaceActionExecutor {
             )
         }
 
-        if let preferredBrowser = PaceLocalMemoryStore.string(for: .preferredBrowser) {
+        let didOpen: Bool
+        if let websiteDispatchOverride {
+            didOpen = websiteDispatchOverride(url)
+        } else if let preferredBrowser = PaceLocalMemoryStore.string(for: .preferredBrowser) {
             return await openBrowser(.init(browserName: preferredBrowser, url: url.absoluteString, chromeProfile: nil))
+        } else {
+            didOpen = NSWorkspace.shared.open(url)
         }
-
-        let didOpen = NSWorkspace.shared.open(url)
         return PaceActionExecutionObservation(
             toolName: "open_url",
             summary: didOpen ? "Opened URL: \(url.absoluteString)" : "Failed to open URL: \(url.absoluteString)",
