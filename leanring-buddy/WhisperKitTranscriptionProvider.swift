@@ -375,7 +375,10 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
                     options.promptTokens = options.promptTokens.map { Array($0.prefix(32)) }
                 }
                 let text = try await Self.transcribe(snapshot, pipeline: self.pipeline, decodingOptions: options)
-                if !Task.isCancelled, !text.isEmpty { publish(text) }
+                guard !Task.isCancelled, !text.isEmpty, self.sampleLock.withLock({ !self.finalRequested }) else {
+                    return
+                }
+                publish(text)
             } catch {
                 // Partial failures are non-fatal — the final pass decides.
             }
