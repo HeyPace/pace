@@ -200,7 +200,8 @@ final class PaceAgentAdminTests: XCTestCase {
             PaceAgentTrace(
                 trigger: .pushToTalk,
                 timestamps: [
-                    .pttPress: start, .sttComplete: start + 1, .intentClassified: start + 1.125,
+                    .pttPress: start, .firstDraft: start + 0.5, .audioCaptured: start + 0.75, .sttComplete: start + 1,
+                    .intentClassified: start + 1.125,
                     .vlmStart: start + 1.125, .vlmComplete: start + 1.375, .plannerStart: start + 1.25,
                     .plannerFirstToken: start + 1.5, .plannerComplete: start + 2, .toolExecStart: start + 2,
                     .toolExecComplete: start + 2.25, .ttsFirstDispatch: start + 1.75, .ttsComplete: start + 3,
@@ -210,6 +211,8 @@ final class PaceAgentAdminTests: XCTestCase {
     func testMissingMeasurementsAreNotZeroAndOverlapIsPreserved() throws {
         let trace = try sample()
         XCTAssertEqual(trace.total, 3000)
+        XCTAssertEqual(trace.firstDraft, 500)
+        XCTAssertEqual(trace.finalization, 250)
         XCTAssertEqual(trace.firstToken, 250)
         XCTAssertEqual(trace.firstDispatch, 750)
         XCTAssertEqual(trace.spans.count, 6)
@@ -223,6 +226,8 @@ final class PaceAgentAdminTests: XCTestCase {
                 ]))
         XCTAssertTrue(incomplete.spans.isEmpty)
         XCTAssertNil(incomplete.firstToken)
+        XCTAssertNil(incomplete.firstDraft)
+        XCTAssertNil(incomplete.finalization)
         XCTAssertNil(incomplete.firstDispatch)
         XCTAssertNil(PaceAgentTrace(trigger: .pushToTalk, timestamps: [:]))
     }
@@ -253,6 +258,16 @@ final class PaceAgentAdminTests: XCTestCase {
                 width: 620, name: section.rawValue)
         }
         let admin = PaceDebugSettingsTab(companionManager: manager, navigate: { _ in })
+        for width in [390, 520, 744, 1024] {
+            try render(
+                PaceDialogueMessageView(
+                    message: .init(
+                        id: "live-speech-draft", author: .user,
+                        bodyText: "Can you please open GitHub and show me my latest pull requests?",
+                        createdAt: .distantFuture),
+                    appearance: .default
+                ).frame(minHeight: 95), width: width, name: "draft")
+        }
         for width in [390, 744, 1024] {
             try render(admin.launchControls, width: width, name: "launches")
         }

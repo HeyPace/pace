@@ -338,8 +338,9 @@ extension CompanionManager {
             playCaptureAcknowledgementCue()
         }
         guard voiceState != .responding else { return }
+        PaceLatencyBudget.shared.mark(.audioCaptured)
         currentTurnHUDState = .understanding("Audio captured")
-        let recognizedText = captured.recognizedText.isEmpty ? liveSpeechDraft : captured.recognizedText
+        let recognizedText = liveSpeechDraft.isEmpty ? captured.recognizedText : liveSpeechDraft
         if !recognizedText.isEmpty {
             liveSpeechDraft = recognizedText
         }
@@ -371,6 +372,11 @@ extension CompanionManager {
 
     func bindVoiceStateObservation() {
         buddyDictationManager.onCaptureFailure = { [weak self] message in self?.handleCaptureWithoutSpeech(message) }
+        buddyDictationManager.onDisplayDraft = { [weak self] text in
+            guard let self, self.voiceState != .responding, !text.isEmpty else { return }
+            PaceLatencyBudget.shared.mark(.firstDraft)
+            self.liveSpeechDraft = text
+        }
         buddyDictationManager.onAudioCaptured = { [weak self] captured in self?.handleAudioCaptured(captured) }
         buddyDictationManager.onTranscriptFinalized = { [weak self] in self?.finishCaptureTranscriptFeedback() }
         buddyDictationManager.onNoSpeechRecognized = { [weak self] in
@@ -818,6 +824,7 @@ extension CompanionManager {
                             }
                         }
                         guard !trimmedPartial.isEmpty else { return }
+                        PaceLatencyBudget.shared.mark(.firstDraft)
                         self?.lastPartialTranscriptFromActiveDictation = trimmedPartial
                         self?.liveSpeechDraft = trimmedPartial
                     },

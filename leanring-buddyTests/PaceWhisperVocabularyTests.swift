@@ -6,6 +6,34 @@ import Testing
 @testable import Pace
 
 struct PaceWhisperVocabularyTests {
+    @Test func earlyDraftsDoNotAdvanceRegularHypotheses() {
+        var schedule = PaceDraftSchedule()
+        #expect(schedule.delivery(sampleCount: 10_239) == nil)
+        #expect(schedule.delivery(sampleCount: 10_240) == .display)
+        #expect(schedule.delivery(sampleCount: 20_480) == .regular)
+        #expect(schedule.delivery(sampleCount: 30_720) == .display)
+        #expect(schedule.delivery(sampleCount: 40_960) == .regular)
+        #expect(schedule.delivery(sampleCount: 81_920) == .regular)
+        #expect(schedule.delivery(sampleCount: 92_160) == nil)
+        #expect(schedule.delivery(sampleCount: 101_120) == .regular)
+    }
+
+    @Test func speechConfirmedShortCommandsGetADecodeWindow() async throws {
+        let options = WhisperKitTranscriptionProvider.decodingOptions(languageMode: .english)
+        for count in [4_000, 5_120, 16_000, 32_000] {
+            _ = try await WhisperKitTranscriptionProvider.decodeFinalCapture(
+                Array(repeating: 0.05, count: count), options: options,
+                containsSpeech: { _ in true }, confirmsAmplifiedSpeech: { _ in false },
+                decode: { audio, adjusted in
+                    #expect(
+                        adjusted.windowClipTime == ((5_120...16_000).contains(count) ? 0.25 : options.windowClipTime))
+                    #expect(audio.count == count)
+                    #expect(adjusted.noSpeechThreshold == options.noSpeechThreshold)
+                    return "sample"
+                })
+        }
+    }
+
     @Test func immutableVocabularyTokensAreBoundedAndNeverForceTranscriptPrefixes() {
         var encodedText = ""
         let tokens = WhisperKitTranscriptionProvider.contextualPromptTokens(

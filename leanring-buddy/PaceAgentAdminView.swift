@@ -377,6 +377,8 @@ struct PaceTraceConsole: View {
                     Text("P95")
                 }.foregroundStyle(DS.Colors.textSecondary)
                 distribution("Turn duration", traces.map(\.total))
+                distribution("Press to first draft", traces.compactMap(\.firstDraft))
+                distribution("Release to final text", traces.compactMap(\.finalization))
                 distribution("First planner token", traces.compactMap(\.firstToken))
                 distribution("Text to speech dispatch", traces.compactMap(\.firstDispatch))
             }.monospacedDigit()

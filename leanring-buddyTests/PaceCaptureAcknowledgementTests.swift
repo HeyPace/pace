@@ -238,6 +238,30 @@ struct PaceCaptureAcknowledgementTests {
         #expect(manager.latestRecognizedText == "Keep the selected file")
     }
 
+    @Test func previewIsDisplayOnlyAndLastDraftSurvivesRelease() throws {
+        let (root, manager, persister, _) = try PacePowerManagerTests().fixture()
+        defer {
+            manager.voiceStateCancellable?.cancel()
+            manager.cancelActiveTurnTasks()
+            try? FileManager.default.removeItem(at: root)
+        }
+        manager.bindVoiceStateObservation()
+        manager.voiceStateCancellable?.cancel()
+        manager.playCaptureAcknowledgementCue = {}
+        manager.voiceState = .listening
+        manager.buddyDictationManager.onDisplayDraft?("Open Notes and wait")
+        #expect(manager.liveSpeechDraft == "Open Notes and wait")
+        #expect(manager.lastPartialTranscriptFromActiveDictation == nil)
+        #expect(manager.buddyDictationManager.latestRecognizedText.isEmpty)
+        #expect(manager.buddyDictationManager.latestStablePartialTranscript.isEmpty)
+        #expect(persister.events.isEmpty)
+        manager.handleAudioCaptured(.init(captureIdentifier: UUID(), frameCount: 1, recognizedText: "Open Notes"))
+        #expect(manager.liveSpeechDraft == "Open Notes and wait")
+        manager.handleCaptureWithoutSpeech("No speech recognized")
+        #expect(manager.liveSpeechDraft.isEmpty)
+        #expect(persister.events.isEmpty)
+    }
+
     @Test func bothModesShowReceiptPreserveDraftAndHistoryAndRespectBothMutes() throws {
         let (root, manager, persister, speech) = try PacePowerManagerTests().fixture()
         defer {

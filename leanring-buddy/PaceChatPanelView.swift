@@ -262,7 +262,7 @@ struct PaceChatPanelView: View {
             }
             .onChange(of: companionManager.liveSpeechDraft) {
                 guard companionManager.isViewingLiveTurn else { return }
-                scrollTranscriptToBottom(scrollProxy)
+                scrollTranscriptToBottom(scrollProxy, isAnimated: false)
             }
             .onChange(of: threadRows.last?.id) {
                 scrollTranscriptToBottom(scrollProxy)

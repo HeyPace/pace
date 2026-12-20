@@ -20,6 +20,8 @@ struct PaceAgentTrace: Identifiable {
     let trigger: String
     let total: Int
     let spans: [Span]
+    let firstDraft: Int?
+    let finalization: Int?
     let firstToken: Int?
     let firstDispatch: Int?
 
@@ -40,6 +42,8 @@ struct PaceAgentTrace: Identifiable {
             span(.vision, .vlmStart, .vlmComplete), span(.planner, .plannerStart, .plannerComplete),
             span(.tools, .toolExecStart, .toolExecComplete), span(.speech, .ttsFirstDispatch, .ttsComplete),
         ].compactMap { $0 }
+        firstDraft = span(.input, .pttPress, .firstDraft)?.duration
+        finalization = span(.input, .audioCaptured, .sttComplete)?.duration
         firstToken = span(.planner, .plannerStart, .plannerFirstToken)?.duration
         firstDispatch = span(.speech, .sttComplete, .ttsFirstDispatch)?.duration
     }
