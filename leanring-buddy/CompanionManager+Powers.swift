@@ -27,8 +27,7 @@ extension CompanionManager {
                 let isAuthorized: () -> Bool = { [weak self] in
                     guard let self, self.turnLeaseRegistry.isCurrent(turnLease) else { return false }
                     guard let presentedPower else { return true }
-                    return self.managedPowerStore.isEnabled(presentedPower.identifier)
-                        && (try? self.managedPowerStore.validateCurrent(presentedPower)) != nil
+                    return self.activeManagedPower == presentedPower && self.managedPowerExecutionIsAuthorized
                 }
                 let observation = await self.mediaOverlayController.presentCard(
                     request, mayPresent: isAuthorized,
