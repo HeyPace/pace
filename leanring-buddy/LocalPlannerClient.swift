@@ -133,38 +133,45 @@ final class LocalPlannerClient: BuddyPlannerClient {
     /// and an optional flexible `payload`. Sending this as `response_format`
     /// forces LM Studio's decoder to emit a conforming object — no prose.
     ///
-    /// `payload.calls` is the ONLY typed substructure; `payload` and
-    /// `payload.args` stay `additionalProperties:true` so every intent and
-    /// per-action arg-set (draw shapes, mail fields, etc.) remains
-    /// expressible. See `v10CallSchema` for why only calls is typed.
-    private static let v10ResponseFormat: [String: Any] = [
-        "type": "json_schema",
-        "json_schema": [
-            "name": "pace_planner_v10",
-            "strict": false,
-            "schema": [
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["spokenText", "intent"],
-                "properties": [
-                    "spokenText": ["type": "string"],
-                    "intent": [
-                        "type": "string",
-                        "enum": ["answer", "action", "dictate", "edit", "clarify", "refuse"],
-                    ],
-                    "payload": [
-                        "type": "object",
-                        "additionalProperties": true,
-                        "properties": [
-                            "name": ["type": "string"],
-                            "args": ["type": "object", "additionalProperties": true],
-                            "calls": ["type": "array", "items": v10CallSchema],
+    /// LM Studio keeps its flexible payload. Glimmer limits the payload keys
+    /// to the parser vocabulary. Both leave action-specific arguments open.
+    static func v10ResponseFormat(glimmer: Bool) -> [String: Any] {
+        var payloadProperties: [String: Any] = [
+            "name": ["type": "string"],
+            "args": ["type": "object", "additionalProperties": true],
+            "calls": ["type": "array", "items": v10CallSchema],
+        ]
+        // Glimmer can otherwise invent near-miss keys like "args {". Keep tool arguments open.
+        if glimmer {
+            for key in ["answer", "text", "replacement", "command", "target"] {
+                payloadProperties[key] = ["type": "string"]
+            }
+        }
+        return [
+            "type": "json_schema",
+            "json_schema": [
+                "name": "pace_planner_v10",
+                "strict": false,
+                "schema": [
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["spokenText", "intent"],
+                    "properties": [
+                        "spokenText": ["type": "string"],
+                        "intent": [
+                            "type": "string",
+                            "enum": ["answer", "action", "dictate", "edit", "clarify", "refuse"],
+                        ],
+                        "payload": [
+                            "type": "object",
+                            "additionalProperties": !glimmer,
+                            "properties": payloadProperties,
                         ],
                     ],
                 ],
             ],
-        ],
-    ]
+        ]
+    }
 
     func generateResponseStreaming(
         images: [(data: Data, label: String)],
@@ -249,7 +256,7 @@ final class LocalPlannerClient: BuddyPlannerClient {
         // emit prose-only (the "opening chrome" narration with no action).
         // The answer planner leaves this off so its prose still streams.
         if requestsStructuredActionOutput {
-            requestBody["response_format"] = LocalPlannerClient.v10ResponseFormat
+            requestBody["response_format"] = LocalPlannerClient.v10ResponseFormat(glimmer: glimmerAuthorization != nil)
         }
 
         let maximumPlannerAttempts = 3

@@ -24,6 +24,25 @@ final class PaceGlimmerTests: XCTestCase {
             canRunDirectSpawnTurn: false, everydaySystemPrompt: "", everydayQuestion: .init(currentQuestion: question))
     }
 
+    func testGlimmerConstrainsPayloadKeysOnly() throws {
+        for glimmer in [false, true] {
+            let format = LocalPlannerClient.v10ResponseFormat(glimmer: glimmer)
+            let wrapper = try XCTUnwrap(format["json_schema"] as? [String: Any])
+            let schema = try XCTUnwrap(wrapper["schema"] as? [String: Any])
+            let fields = try XCTUnwrap(schema["properties"] as? [String: Any])
+            let payload = try XCTUnwrap(fields["payload"] as? [String: Any])
+            XCTAssertEqual(payload["additionalProperties"] as? Bool, !glimmer)
+            let properties = try XCTUnwrap(payload["properties"] as? [String: Any])
+            let args = try XCTUnwrap(properties["args"] as? [String: Any])
+            XCTAssertEqual(args["additionalProperties"] as? Bool, true)
+            if glimmer {
+                XCTAssertEqual(
+                    Set(properties.keys),
+                    ["name", "args", "calls", "answer", "text", "replacement", "command", "target"])
+            }
+        }
+    }
+
     func testRejectsUnusableActionBeforeDelivery() {
         let plan = #"""
             {"spokenText":"","intent":"action","payload":{"name":"App.launch","args":{"app":"Music"}}}
