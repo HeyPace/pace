@@ -155,6 +155,9 @@ final class PaceAgentAdminTests: XCTestCase {
         XCTAssertEqual(snapshot.findings.completed, 1)
         XCTAssertEqual(snapshot.findings.replaced, 1)
         XCTAssertEqual(snapshot.findings.cancelled, 1)
+        XCTAssertEqual(snapshot.eventCount, 3)
+        XCTAssertEqual(snapshot.rows.map(\.timedCount).reduce(0, +), 1)
+        XCTAssertEqual(snapshot.rows.first { $0.target == "deeplink" }?.timedCount, 0)
         XCTAssertEqual(snapshot.failureCount, 0)
     }
 
