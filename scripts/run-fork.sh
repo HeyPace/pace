@@ -18,7 +18,7 @@ output="$(mktemp -d "${TMPDIR:-/tmp}/pace-fork.XXXXXXXX")"
 PACE_LOCAL_DEVELOPMENT_BUILD=1 PACE_DEVELOPER_ID=- PACE_PREPARE_OUTPUT_DIR="$output" \
     bash "$project/scripts/prepare-release.sh"
 if [[ "${1:-}" == "--build-only" ]]; then exit 0; fi
-if pgrep -x Pace >/dev/null; then
+if pgrep -u "$(id -u)" -x Pace >/dev/null; then
     echo "Pace is already running. Quit it before opening $output/Pace.app. Both copies share local data."
     exit 0
 fi

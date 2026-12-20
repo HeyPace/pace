@@ -102,7 +102,17 @@ final class PaceAgentAdminTests: XCTestCase {
     func testConsoleRendering() throws {
         let trace = try sample()
         let manager = CompanionManager()
-        for section in [PaceDebugSettingsTab.Section.performance, .learn, .evals, .raw] {
+        func record(_ lane: PaceToolCallDebugRecord.Lane, _ latency: Int?) -> PaceToolCallDebugRecord {
+            .init(
+                transcript: "", lane: lane, routingDetail: "", screenElementCount: lane == .planner ? 3 : nil,
+                rawPlannerOutput: "", spokenText: "", parsedActionsSummary: "", dispatchSummary: "",
+                plannerLatencyMs: latency)
+        }
+        manager.recentToolCallDebugRecords = [
+            record(.textOnly, 300), record(.textOnly, nil), record(.textOnly, 100),
+            record(.planner, 500), record(.fastPath, nil),
+        ]
+        for section in PaceDebugSettingsTab.Section.allCases {
             try render(
                 PaceDebugSettingsTab(companionManager: manager, navigate: { _ in }, initialSection: section),
                 width: 620, name: section.rawValue)
@@ -111,6 +121,29 @@ final class PaceAgentAdminTests: XCTestCase {
             try render(PaceTraceConsole(traces: [trace], selected: .constant(trace.id)), width: width, name: "trace")
             try render(PaceCancellationView(stop: .constant(350), ignore: .constant(false)), width: width, name: "race")
         }
+    }
+
+    func testReliabilityAcrossSubsystems() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func event(_ subsystem: String, _ outcome: String, at timestamp: Date) throws -> Data {
+            try JSONSerialization.data(withJSONObject: [
+                "at": timestamp.formatted(.iso8601), "subsystem": subsystem, "operation": "fixture",
+                "outcome": outcome, "turnId": "one",
+            ])
+        }
+        let snapshot = try PaceUsageSnapshot(
+            logData: [
+                event("planner.local", "ok", at: now), event("planner.local", "error", at: now),
+                event("mcp", "error", at: now), event("action", "ok", at: now),
+                event("tts", "ok", at: now), event("tts", "error", at: now - 86401),
+            ], now: now)
+        XCTAssertEqual(snapshot.eventCount, 5)
+        XCTAssertEqual(snapshot.turnCount, 1)
+        XCTAssertEqual(snapshot.failureCount, 2)
+        XCTAssertEqual(snapshot.rows.first { $0.subsystem == "planner.local" }?.failureCount, 1)
+        let admin = PaceDebugSettingsTab(
+            companionManager: CompanionManager(), navigate: { _ in }, initialSection: .health)
+        try render(admin.health(snapshot), width: 620, name: "subsystems")
     }
 
     private func render<Content: View>(_ content: Content, width: Int, name: String) throws {
