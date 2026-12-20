@@ -8,6 +8,8 @@ final class PaceGlimmerTests: XCTestCase {
     func testUsesOnlyLocalModelAndLoopback() {
         let arguments = PaceGlimmerRuntime.arguments(port: 55221, alias: "test")
         XCTAssertTrue(arguments.contains("--swa-full"))
+        let expectedIdleSeconds = ProcessInfo.processInfo.physicalMemory >= 48 * 1024 * 1024 * 1024 ? "900" : "180"
+        XCTAssertEqual(arguments.last, expectedIdleSeconds)
         XCTAssertTrue(arguments.contains("--offline"))
         XCTAssertTrue(arguments.contains("--no-webui"))
         XCTAssertTrue(arguments.contains("127.0.0.1"))

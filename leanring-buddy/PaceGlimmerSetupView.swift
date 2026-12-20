@@ -8,7 +8,9 @@ struct PaceGlimmerSetupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Muse Glimmer 1.5 on this Mac").font(DS.Typography.sectionTitle)
-            Text("Local answers and actions without API fees. The model sleeps after three idle minutes.")
+            Text(
+                "Local answers and actions without API fees. The model sleeps after \(PaceGlimmerRuntime.idleMinutes) idle minutes."
+            )
             if !FileManager.default.isExecutableFile(atPath: PaceGlimmerRuntime.executable.path) {
                 Text("Install the local runtime in Terminal, then reopen these settings.")
                 Text("brew install llama.cpp").font(.body.monospaced()).textSelection(.enabled)

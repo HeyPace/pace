@@ -125,6 +125,10 @@ final class PaceGlimmerRuntime {
         let authorization: String
     }
 
+    static var idleMinutes: Int {
+        ProcessInfo.processInfo.physicalMemory >= 48 * 1024 * 1024 * 1024 ? 15 : 3
+    }
+
     private var instance: Instance?
     private var activeRequests = 0
     private var preparation: Task<Bool, Never>?
@@ -153,7 +157,8 @@ final class PaceGlimmerRuntime {
             !underPressure, activeRequests == 0, Self.setupIssue == nil
         else { return }
         if isRunning {
-            if let lastActivity, lastActivity.duration(to: .now) < .seconds(170) { return }
+            let refreshAfter = Self.idleMinutes * 60 - 10
+            if let lastActivity, lastActivity.duration(to: .now) < .seconds(refreshAfter) { return }
         } else {
             stop()
             guard (try? launch()) != nil else { return }
@@ -228,7 +233,7 @@ final class PaceGlimmerRuntime {
             "--offline", "--no-webui", "--host", "127.0.0.1", "--port", String(port),
             "--model", modelURL.path, "--alias", alias, "--ctx-size", "16384",
             "--parallel", "1", "--reasoning-effort", "low", "--reasoning-budget", "0",
-            "--swa-full", "--sleep-idle-seconds", "180",
+            "--swa-full", "--sleep-idle-seconds", String(idleMinutes * 60),
         ]
     }
 
