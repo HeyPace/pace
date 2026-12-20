@@ -284,7 +284,17 @@ default-off. See `docs/architecture/overview.md` for the privacy posture.
    or act on the screen. The VLM is skipped for launch/navigate verbs that don't
    reference an on-screen element (see `PaceTagParsers.transcriptIsLikelyScreenReferential`).
 
-The Settings → Debug tab shows, per turn, which lane handled it, the latency,
+Settings → Agent admin → Raw traces shows, per turn, which lane handled it, the latency,
 the raw planner output, the parsed tool calls, and the dispatch outcome.
 
 Typed and voice utility commands include `read aloud <text>`, `read aloud using Kokoro <text>`, `transcribe audio <absolute or ~/path>`, and `check for updates`. WhisperKit base.en and Silero run locally; provision the English model with `python3 scripts/setup-whisperkit.py`. Playwright can navigate and interact with pages through an isolated Chrome session; it does not share the signed-in work profile.
+
+## Agent admin
+
+Open Settings and choose **Agent admin** beside the Pace wordmark.
+
+- **Performance** shows up to 50 completed timed turns in this session. Try a push-to-talk question, finish the response and refresh. Pick a turn to compare overlapping stages. A separate table shows planner latency and screen-element counts from up to 25 voice and chat records across launches. A dash means no measurement. First speech dispatch measures text handoff to synthesis, not audible speech.
+- **Reliability** counts recorded failures by subsystem across retained events in the last 24 hours. Use Privacy to inspect off-device activity, Permissions to check access and Local usage to investigate a Power or integration.
+- **Evals** tests decoding, observation-only policy, consent, approvals, cancellation and tool ownership without dispatching actions. In the simulation, compare stopping at 240 ms and 350 ms. Ignore the guard to reproduce a late action.
+- **Learning** is off by default. Enable it to compare the existing search order with whole-word and prefix ranking. Each explicit result use in a multi-result search compares the chosen item's position in both lists. A higher candidate position wins. Equal positions count as ties. After ten decisive choices, nine or ten wins promotes the candidate, six to eight keeps the current order and five or fewer restores the original. Pausing restores the original immediately. Reset also clears the evidence. Only aggregate counts and state are saved by the experiment. Repeat choices and position bias can affect the result.
+- **Raw traces** can reveal sensitive prompts and responses. Hiding the viewer leaves the existing trace retention policy unchanged.

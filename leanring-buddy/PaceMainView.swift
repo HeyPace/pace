@@ -149,7 +149,9 @@ struct PaceMainView: View {
         case .activity:
             settingsDetail(for: destination) { PaceActivitySettingsTab(companionManager: companionManager) }
         case .debug:
-            settingsDetail(for: destination) { PaceDebugSettingsTab(companionManager: companionManager) }
+            settingsDetail(for: destination) {
+                PaceDebugSettingsTab(companionManager: companionManager, navigate: showDestination)
+            }
         case .doctor:
             settingsDetail(for: destination) { PaceDoctorSettingsTab(companionManager: companionManager) }
         }

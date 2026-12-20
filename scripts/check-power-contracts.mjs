@@ -50,6 +50,7 @@ test('Saved powers preserve CRUD, execution authorization, media and speech life
     'PaceDialogueReplayTests',
     'PaceCaptureAcknowledgementTests',
     'StreamingSentenceTTSPipelineProfileOnsetTests',
+    'PaceAgentAdminTests',
     'PacePowerCatalogTests',
     'PaceAutomationDefinitionTests',
     'PaceProgramModelTests',
