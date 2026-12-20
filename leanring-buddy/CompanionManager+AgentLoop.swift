@@ -1171,7 +1171,8 @@ extension CompanionManager {
         fastActionParseResult: PaceFastActionParseResult,
         shouldRecordConversationTurn: Bool = true,
         acceptedTurnIdentifier: String? = nil,
-        scrollTargetWindowNumber: Int? = nil
+        scrollTargetWindowNumber: Int? = nil,
+        learnedLaunch: PaceLaunchLearning.Match? = nil
     ) {
         let turnLease = turnLeaseRegistry.currentLease
         // A speculative partial has no accepted turn yet. Its completion must not close the final request.
@@ -1244,6 +1245,9 @@ extension CompanionManager {
                         timing?.mark(.toolExecComplete)
                     }
                     guard isActiveTurn(turnLease) else { return }
+                    if let learnedLaunch {
+                        PaceLaunchLearning.shared.record(learnedLaunch, observations: toolObservations)
+                    }
                     confirmedSingleAction = PaceCompletedTurnCounter.isConfirmedSingleAction(
                         plan: fastActionParseResult.executionPlan, observations: toolObservations)
                     fastPathDispatchSummaryForDebug =
@@ -1285,6 +1289,7 @@ extension CompanionManager {
                         await streamingSentenceTTSPipeline.flushFinal(finalSpokenText: userFeedbackText)
                     }
                 } else {
+                    if let learnedLaunch { PaceLaunchLearning.shared.record(learnedLaunch, observations: []) }
                     fastPathDispatchSummaryForDebug = "denied by user"
                     completedActionFeedback = "Stopped: approval was denied. The requested actions were not performed."
                     currentTurnHUDState = .failed("Approval denied")
@@ -1327,7 +1332,9 @@ extension CompanionManager {
                 PaceToolCallDebugRecord(
                     transcript: transcript,
                     lane: .fastPath,
-                    routingDetail: "fast local parser matched (no screenshot, VLM, or planner)",
+                    routingDetail: learnedLaunch == nil
+                        ? "fast local parser matched (no screenshot, VLM, or planner)"
+                        : "learned local launch (no screenshot, VLM, or planner)",
                     rawPlannerOutput: "",
                     spokenText: spokenText,
                     parsedActionsSummary: Self.toolCallDebugSummary(
@@ -2035,6 +2042,16 @@ extension CompanionManager {
         if let clarification = PaceIntentClarifier.clarification(for: transcript) {
             print("❔ Intent clarification: \(clarification.question)")
             handleClarificationTurn(transcript: transcript, clarification: clarification)
+            return
+        }
+        if !requestsInteractiveDiagram && !requestsGeneratedImage, screenSuggestionContext == nil,
+            catalogSelection == nil, intentPrediction.route != .research, intentPrediction.route != .phoneLargeModel,
+            acceptedTurnIdentifier != nil, actionExecutor.actionsAreEnabled,
+            let match = PaceLaunchLearning.shared.route(transcript)
+        {
+            handleFastLocalActionPath(
+                transcript: transcript, fastActionParseResult: match.command,
+                acceptedTurnIdentifier: acceptedTurnIdentifier, learnedLaunch: match)
             return
         }
         // Resolve exact navigation before a low-confidence prediction can announce cloud escalation.
@@ -3301,6 +3318,14 @@ extension CompanionManager {
                         )
                     }
 
+                    if isFirstStep, !isResearchTurn, screenSuggestionContext == nil, catalogSelection == nil,
+                        !userDeniedActionApproval, actionExecutor.actionsAreEnabled, isActiveTurn(turnLease),
+                        acceptedTurnIdentifier != nil
+                    {
+                        PaceLaunchLearning.shared.observe(
+                            transcript, plannerMilliseconds: plannerSectionElapsedMs,
+                            plan: actionParseResult.executionPlan, observations: toolObservations)
+                    }
                     // Settings → Debug capture: record this planner step's
                     // raw output, parsed tool calls, and dispatch outcome.
                     // Pure observability sink — never affects the loop.

@@ -6,6 +6,80 @@ import XCTest
 
 @MainActor
 final class PaceAgentAdminTests: XCTestCase {
+    func testSlowLaunchTeachesPhrasingWithoutReplayingTheDestination() throws {
+        let suite = "launch-tests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let learner = PaceLaunchLearning(defaults: defaults)
+        let input = "Could you quickly pull up GitHub for me?"
+        let next = "Could you quickly pull up Hacker News for me?"
+        let success = PaceActionExecutionObservation(toolName: "open_url", summary: "", didOpenURL: true)
+        let failure = PaceActionExecutionObservation(toolName: "open_url", summary: "Opened URL: https://github.com")
+        let github = PaceParsedAction.openURL("https://github.com/")
+        func observe(_ actions: [PaceParsedAction], _ time: Int, _ result: PaceActionExecutionObservation) {
+            learner.observe(input, plannerMilliseconds: time, plan: .serial(actions: actions), observations: [result])
+        }
+        observe([github], 1999, success)
+        observe([github], 2000, failure)
+        observe([github, github], 2300, success)
+        observe([.openURL("https://github.com.evil.invalid")], 2100, success)
+        observe([.openURL("https://github.com/settings")], 2100, success)
+        XCTAssertNil(learner.route(input))
+        observe([github], 2000, success)
+        XCTAssertEqual(learner.evidence.patterns.map(\.phrase), ["could you quickly pull up [site] for me"])
+        XCTAssertNil(PaceFastActionCommandParser.parse(transcript: next, isFinalTranscript: false))
+        let restarted = PaceLaunchLearning(defaults: defaults)
+        let shortcut = try XCTUnwrap(restarted.route(next))
+        XCTAssertTrue(shortcut.agrees(with: .serial(actions: [.openURL("https://news.ycombinator.com")])))
+        XCTAssertFalse(shortcut.agrees(with: .serial(actions: [github])))
+        for target in [
+            "not GitHub", "GitHub and Slack", "my bank", "github.com", "Slack", "GitHub in Safari",
+            "GitHub if possible", "GitHub then type yes", "GitHub/settings", "GitHub tomorrow",
+        ] {
+            XCTAssertNil(restarted.route("Could you quickly pull up \(target) for me?"))
+        }
+        restarted.record(shortcut, observations: [success])
+        XCTAssertEqual(restarted.evidence.hits, 1)
+        XCTAssertEqual(restarted.evidence.patterns.first?.successes, 1)
+        XCTAssertEqual(restarted.evidence.patterns.first?.plannerMilliseconds, 2000)
+        XCTAssertFalse(
+            String(decoding: try JSONEncoder().encode(restarted.evidence), as: UTF8.self).lowercased().contains(
+                "github"))
+        restarted.setEnabled(false)
+        XCTAssertNil(restarted.route(next))
+        restarted.setEnabled(true)
+        restarted.record(shortcut, observations: [failure])
+        XCTAssertEqual(restarted.evidence.withdrawals, 1)
+        XCTAssertNil(PaceLaunchLearning(defaults: defaults).route(input))
+    }
+
+    func testAppLearningRequiresConfirmedSingleLaunchAndRespectsReset() throws {
+        let suite = "launch-tests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let learner = PaceLaunchLearning(defaults: defaults)
+        let input = "Would you mind opening Slack?"
+        let next = "Would you mind opening Notes?"
+        let confirmed = PaceActionExecutionObservation(toolName: "open_app", summary: "", confirmedAction: true)
+        func observe() {
+            learner.observe(
+                input, plannerMilliseconds: 4000, plan: .serial(actions: [.openApplication("Slack")]),
+                observations: [confirmed])
+        }
+        observe()
+        let match = try XCTUnwrap(learner.route(next))
+        XCTAssertTrue(match.agrees(with: .serial(actions: [.openApplication("Notes")])))
+        XCTAssertNil(learner.route("Would you mind opening YouTube?"))
+        learner.record(match, observations: [])
+        XCTAssertNil(learner.route(next))
+        observe()
+        learner.reset()
+        observe()
+        XCTAssertFalse(learner.evidence.enabled)
+        XCTAssertTrue(learner.evidence.patterns.isEmpty)
+        XCTAssertNil(learner.route(input))
+    }
+
     func testOfflineChecksAndRaces() {
         let results = PaceLabCheck.run()
         XCTAssertEqual(results.count, 6)
@@ -123,6 +197,10 @@ final class PaceAgentAdminTests: XCTestCase {
             try render(
                 PaceDebugSettingsTab(companionManager: manager, navigate: { _ in }, initialSection: section),
                 width: 620, name: section.rawValue)
+        }
+        let admin = PaceDebugSettingsTab(companionManager: manager, navigate: { _ in })
+        for width in [390, 744, 1024] {
+            try render(admin.launchControls, width: width, name: "launches")
         }
         for width in [620, 700, 744] {
             try render(PaceTraceConsole(traces: [trace], selected: .constant(trace.id)), width: width, name: "trace")
