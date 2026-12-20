@@ -722,7 +722,8 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
         let transcriptionProvider = selectedTranscriptionProvider
         print("🎙️ PacePushToTalkManager: opening transcription provider \(transcriptionProvider.displayName)")
         let contextualPhrases = PaceTranscriptionContextualPhraseBuilder.phrasesForCurrentTurn(
-            additionalTerms: additionalContextualPhrases?() ?? [])
+            additionalTerms: additionalContextualPhrases?() ?? [],
+            compactEnglishPrompt: (transcriptionProvider as? WhisperKitTranscriptionProvider)?.languageMode == .english)
         if !contextualPhrases.isEmpty {
             print("🎙️ PacePushToTalkManager: biasing transcription with \(contextualPhrases.count) local phrases")
         }
