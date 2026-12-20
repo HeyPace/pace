@@ -160,6 +160,52 @@ final class PaceGlimmerTests: XCTestCase {
         XCTAssertEqual(generated, [question])
     }
 
+    func testPreviewCancellationAndEarlyConfirmation() async throws {
+        let question = "What is the capital of France?"
+        let early = PaceGlimmerVoicePreview { _ in
+            XCTFail("A final before debounce must skip preparation")
+            return ""
+        }
+        early.update(question)
+        XCTAssertNil(early.confirm(question))
+        for cancelConsumer in [false, true] {
+            var cancelled = false
+            let preview = PaceGlimmerVoicePreview { _ in
+                defer { cancelled = Task.isCancelled }
+                try await Task.sleep(for: .seconds(5))
+                return "Paris"
+            }
+            preview.update(question)
+            try await Task.sleep(for: .milliseconds(180))
+            if cancelConsumer {
+                XCTAssertNotNil(preview.confirm(question))
+                let consumer = Task { try await preview.take(question) }
+                await Task.yield()
+                consumer.cancel()
+                do {
+                    _ = try await consumer.value
+                    XCTFail("Cancelled consumer must not deliver")
+                } catch is CancellationError {}
+            } else {
+                XCTAssertNil(preview.confirm(question, eligible: false))
+            }
+            try await Task.sleep(for: .milliseconds(30))
+            XCTAssertTrue(cancelled)
+        }
+    }
+
+    func testRejectedPreviewSkipsDuplicateGeneration() async throws {
+        let question = "What is the capital of France?"
+        let preview = PaceGlimmerVoicePreview { _ in throw PaceEverydayAnswerError.invalidResponse }
+        preview.update(question)
+        try await Task.sleep(for: .milliseconds(180))
+        XCTAssertNotNil(preview.confirm(question))
+        do {
+            _ = try await preview.take(question)
+            XCTFail("The selected planner must receive the validation failure")
+        } catch PaceEverydayAnswerError.invalidResponse {}
+    }
+
     func testLiveDirectAnswersAndPressureWhenRequested() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["PACE_TEST_GLIMMER"] == "1")
         let runtime = PaceGlimmerRuntime.shared

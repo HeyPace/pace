@@ -387,7 +387,7 @@ struct PaceGlimmerEverydayClient: PaceEverydayAnswerClient {
 @MainActor
 final class PaceGlimmerVoicePreview {
     private var candidate: String?
-    private var pending: Task<String?, Never>?
+    private var pending: Task<String?, Error>?
     private var process: String?
     private var confirmed = false
     private var started = false
@@ -422,14 +422,16 @@ final class PaceGlimmerVoicePreview {
                 guard process == PaceGlimmerRuntime.shared.processID, self?.confirmed == false else { return nil }
                 self?.started = true
                 return try await generate(text)
+            } catch PaceEverydayAnswerError.invalidResponse {
+                throw PaceEverydayAnswerError.invalidResponse
             } catch {
                 return nil
             }
         }
     }
 
-    func confirm(_ final: String) -> PaceGlimmerVoicePreview? {
-        guard final == candidate, started, pending != nil else {
+    func confirm(_ final: String, eligible: Bool = true) -> PaceGlimmerVoicePreview? {
+        guard eligible, final == candidate, started, pending != nil else {
             discard()
             return nil
         }
@@ -443,13 +445,13 @@ final class PaceGlimmerVoicePreview {
         else { return nil }
         self.pending = nil
         let result = await withTaskCancellationHandler {
-            await pending.value
+            await pending.result
         } onCancel: {
             pending.cancel()
         }
         try Task.checkCancellation()
         guard process == PaceGlimmerRuntime.shared.processID else { return nil }
-        return result
+        return try result.get()
     }
 
     func discard() {

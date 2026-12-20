@@ -687,6 +687,7 @@ extension CompanionManager {
         // Capture self weakly so this matches the weak capture in the nested
         // eager-filler task below and never extends the manager's lifetime.
         currentResponseTask = Task { [weak self] in
+            defer { glimmerPreview?.discard() }
             guard let self,
                 self.validateScreenSuggestionRequestForPlanner(screenSuggestionContext, turnLease: turnLease)
             else { return }
@@ -1625,6 +1626,8 @@ extension CompanionManager {
         allowsPermissionPrompt: Bool = false, catalogSelection: PaceChatPowerCatalog.Selection? = nil,
         glimmerPreview: PaceGlimmerVoicePreview? = nil
     ) async {
+        var transferredToTextPlanner = false
+        defer { if !transferredToTextPlanner { glimmerPreview?.discard() } }
         guard validateScreenSuggestionRequestForPlanner(screenSuggestionContext, turnLease: turnLease) else { return }
         if catalogSelection == nil, await handleSpokenPowerRecoveryIfNeeded(transcript) { return }
         let acceptedTurnIdentifier = activeConversationUserEvent?.eventID
@@ -2311,6 +2314,7 @@ extension CompanionManager {
             print(
                 "🎯 Intent: chitchat (confidence \(String(format: "%.2f", mutableIntentPrediction.confidence)), complexity \(mutableIntentPrediction.complexity.rawValue)) — fast-path"
             )
+            transferredToTextPlanner = classifiedTextAnswerPurpose == .boundedEverydayAnswer
             handleChitchatFastPath(
                 transcript: transcript, screenSuggestionContext: screenSuggestionContext,
                 purpose: classifiedTextAnswerPurpose, glimmerPreview: glimmerPreview)
@@ -2322,11 +2326,13 @@ extension CompanionManager {
             print(
                 "🎯 Intent: pureKnowledge (confidence \(String(format: "%.2f", mutableIntentPrediction.confidence)), complexity \(mutableIntentPrediction.complexity.rawValue)) — text-only planner"
             )
+            transferredToTextPlanner = classifiedTextAnswerPurpose == .boundedEverydayAnswer
             handleTextOnlyPlannerFastPath(
                 transcript: transcript, screenSuggestionContext: screenSuggestionContext,
                 purpose: classifiedTextAnswerPurpose, glimmerPreview: glimmerPreview)
             return
         }
+        glimmerPreview?.discard()
         // Fast local-action path is skipped for research turns —
         // research wants the heavyweight planner, not a deterministic
         // "open Music" shortcut.

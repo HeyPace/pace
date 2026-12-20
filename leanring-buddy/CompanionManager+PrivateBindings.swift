@@ -847,9 +847,12 @@ extension CompanionManager {
                         self.sendTranscriptToPlannerWithScreenshot(
                             transcript: finalTranscript, allowsPermissionPrompt: true,
                             voiceThreadRootID: voiceThreadRootID,
-                            glimmerPreview:
-                                self.activePlannerTier == .museGlimmer && self.isSpeculativePlannerRaceEnabled
-                                ? glimmerPreview?.confirm(finalTranscript) : nil)
+                            glimmerPreview: glimmerPreview?.confirm(
+                                finalTranscript,
+                                eligible: self.activePlannerTier == .museGlimmer && self.isSpeculativePlannerRaceEnabled
+                                    && self.activeConversationLanguageMode != .japanesePractice
+                                    && self.diagramOverlayController.document == nil
+                                    && self.imageOverlayController.lastSuccessfulArtifact == nil))
                     },
                     speculativeFastAction: allowsSpeculativeAction
                         ? { [weak self] stablePartial in

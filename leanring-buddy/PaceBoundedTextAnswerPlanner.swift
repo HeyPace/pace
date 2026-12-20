@@ -114,6 +114,7 @@ extension BuddyPlannerClientFactory {
                         detail: "route=currentQuestionOnly decision=\(reason)")
                 })
         }
+        glimmerPreview?.discard()
         guard tier == .cliDirect, upstream == .codex,
             cliDirectDispatchDecision(
                 hasAcceptedDirectSpawnConsent: hasAcceptedDirectSpawnConsent,
