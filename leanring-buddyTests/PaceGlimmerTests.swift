@@ -38,8 +38,33 @@ final class PaceGlimmerTests: XCTestCase {
             if glimmer {
                 XCTAssertEqual(
                     Set(properties.keys),
-                    ["name", "args", "calls", "answer", "text", "replacement", "command", "target"])
+                    [
+                        "name", "args", "calls", "answer", "text", "replacement", "command", "target",
+                        "body", "value", "mode", "instruction", "operation",
+                    ])
             }
+        }
+    }
+
+    func testStructuredRetryRecoversOrFailsClosed() async throws {
+        let broken = #"{"spokenText":"","intent":"action","payload":{"name":"App.launch","args":{}}}"#
+        let valid = #"{"spokenText":"","intent":"action","payload":{"name":"App.launch","args":{"app":"Music"}}}"#
+        var attempts: [PaceGlimmerPlanner.Attempt] = []
+        let result = try await PaceGlimmerPlanner.structuredAnswer { attempt in
+            attempts.append(attempt)
+            return attempt == .initial ? broken : valid
+        }
+        XCTAssertEqual(result, valid)
+        XCTAssertEqual(attempts, [.initial, .launch])
+        attempts = []
+        do {
+            _ = try await PaceGlimmerPlanner.structuredAnswer { attempt in
+                attempts.append(attempt)
+                return #"{"spokenText":" ","intent":"answer"}"#
+            }
+            XCTFail("Empty speech must not be delivered")
+        } catch {
+            XCTAssertEqual(attempts, [.initial, .generic])
         }
     }
 

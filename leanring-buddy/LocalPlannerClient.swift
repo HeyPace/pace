@@ -34,6 +34,7 @@ final class LocalPlannerClient: BuddyPlannerClient {
     private let modelIdentifier: String
     private let urlSession: URLSession
     private let glimmerAuthorization: String?
+    var repairingGlimmerLaunch = false
 
     /// When true, every request pins `response_format: json_schema` to the
     /// v10 envelope so the model is DECODE-CONSTRAINED to emit a valid
@@ -135,7 +136,7 @@ final class LocalPlannerClient: BuddyPlannerClient {
     ///
     /// LM Studio keeps its flexible payload. Glimmer limits the payload keys
     /// to the parser vocabulary. Both leave action-specific arguments open.
-    static func v10ResponseFormat(glimmer: Bool) -> [String: Any] {
+    static func v10ResponseFormat(glimmer: Bool, repairingLaunch: Bool = false) -> [String: Any] {
         var payloadProperties: [String: Any] = [
             "name": ["type": "string"],
             "args": ["type": "object", "additionalProperties": true],
@@ -143,10 +144,27 @@ final class LocalPlannerClient: BuddyPlannerClient {
         ]
         // Glimmer can otherwise invent near-miss keys like "args {". Keep tool arguments open.
         if glimmer {
-            for key in ["answer", "text", "replacement", "command", "target"] {
+            for key in [
+                "answer", "text", "replacement", "command", "target", "body", "value", "mode", "instruction",
+                "operation",
+            ] {
                 payloadProperties[key] = ["type": "string"]
             }
         }
+        let launch = glimmer && repairingLaunch
+        if launch {
+            payloadProperties = [
+                "name": ["type": "string", "enum": ["App.launch"]],
+                "args": [
+                    "type": "object", "required": ["app"], "additionalProperties": false,
+                    "properties": ["app": ["type": "string"]],
+                ],
+            ]
+        }
+        var payload: [String: Any] = [
+            "type": "object", "additionalProperties": !glimmer, "properties": payloadProperties,
+        ]
+        if launch { payload["required"] = ["name", "args"] }
         return [
             "type": "json_schema",
             "json_schema": [
@@ -162,11 +180,7 @@ final class LocalPlannerClient: BuddyPlannerClient {
                             "type": "string",
                             "enum": ["answer", "action", "dictate", "edit", "clarify", "refuse"],
                         ],
-                        "payload": [
-                            "type": "object",
-                            "additionalProperties": !glimmer,
-                            "properties": payloadProperties,
-                        ],
+                        "payload": payload,
                     ],
                 ],
             ],
@@ -256,7 +270,8 @@ final class LocalPlannerClient: BuddyPlannerClient {
         // emit prose-only (the "opening chrome" narration with no action).
         // The answer planner leaves this off so its prose still streams.
         if requestsStructuredActionOutput {
-            requestBody["response_format"] = LocalPlannerClient.v10ResponseFormat(glimmer: glimmerAuthorization != nil)
+            requestBody["response_format"] = LocalPlannerClient.v10ResponseFormat(
+                glimmer: glimmerAuthorization != nil, repairingLaunch: repairingGlimmerLaunch)
         }
 
         let maximumPlannerAttempts = 3

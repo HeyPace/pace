@@ -23,21 +23,25 @@ final class PaceGlimmerPlanner: BuddyPlannerClient {
             try Task.checkCancellation()
             if usesStructuredActionOutput {
                 let startedAt = Date()
-                for attempt in 1...2 {
-                    try Task.checkCancellation()
-                    let instructions =
-                        attempt == 1
-                        ? systemPrompt
-                        : systemPrompt + "\nFor one action use payload.name and payload.args with exact keys."
+                let text = try await Self.structuredAnswer { retry in
+                    client.repairingGlimmerLaunch = retry == .launch
+                    let instructions: String
+                    switch retry {
+                    case .initial: instructions = systemPrompt
+                    case .generic:
+                        instructions = systemPrompt + "\nUse exact payload keys name and args for one action."
+                    case .launch:
+                        instructions =
+                            systemPrompt
+                            + "\nFor App.launch use payload.args.app for the requested app name. Clarify if unsure."
+                    }
                     let result = try await client.generateResponseStreaming(
                         images: [], systemPrompt: instructions, conversationHistory: conversationHistory,
                         userPrompt: userPrompt, onTextChunk: { _ in })
-                    try Task.checkCancellation()
-                    guard Self.canDeliverStructuredResponse(result.text) else { continue }
-                    onTextChunk(result.text)
-                    return (result.text, Date().timeIntervalSince(startedAt))
+                    return result.text
                 }
-                throw InvalidPlan()
+                onTextChunk(text)
+                return (text, Date().timeIntervalSince(startedAt))
             }
             return try await client.generateResponseStreaming(
                 images: [], systemPrompt: systemPrompt, conversationHistory: conversationHistory,
@@ -45,13 +49,34 @@ final class PaceGlimmerPlanner: BuddyPlannerClient {
         }
     }
 
+    enum Attempt {
+        case initial, generic, launch
+    }
+
+    static func structuredAnswer(_ generate: (Attempt) async throws -> String) async throws -> String {
+        try Task.checkCancellation()
+        let first = try await generate(.initial)
+        try Task.checkCancellation()
+        if canDeliverStructuredResponse(first) { return first }
+        let envelope = try? JSONSerialization.jsonObject(with: Data(first.utf8)) as? [String: Any]
+        let payload = envelope?["payload"] as? [String: Any]
+        let singleLaunch =
+            envelope?["intent"] as? String == "action" && payload?["name"] as? String == "App.launch"
+            && payload?["calls"] == nil
+        let second = try await generate(singleLaunch ? .launch : .generic)
+        try Task.checkCancellation()
+        guard canDeliverStructuredResponse(second) else { throw InvalidPlan() }
+        return second
+    }
+
     static func canDeliverStructuredResponse(_ text: String) -> Bool {
         guard let envelope = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
-            let intent = envelope["intent"] as? String, envelope["spokenText"] is String
+            let intent = envelope["intent"] as? String, let spoken = envelope["spokenText"] as? String
         else { return false }
         switch intent {
         case "action": return !PaceActionTagParser.parseActions(from: text).actions.isEmpty
-        case "answer", "dictate", "edit", "clarify", "refuse": return true
+        case "answer", "clarify", "refuse": return !spoken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case "dictate", "edit": return !PaceActionTagParser.parseActions(from: text).actions.isEmpty
         default: return false
         }
     }
