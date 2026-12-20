@@ -5,6 +5,42 @@ import Testing
 
 @MainActor
 struct PaceDesktopRequestsTests {
+    @Test func politeWebsiteRequestsStayLocalOnlyForCompleteKnownDestinations() {
+        for phrase in [
+            "Can you please open Hacker News?", "Please open Hacker News.", "Could you visit HN?",
+            "Would you open Hacker News, please?", "open Hacker News",
+        ] {
+            let result = PaceFastActionCommandParser.parse(transcript: phrase)
+            guard case .openURL(let url) = result?.executionPlan.flattenedActions.first else {
+                Issue.record("Missed local route for \(phrase)")
+                continue
+            }
+            #expect(url == "https://news.ycombinator.com")
+            #expect(result?.executionPlan.flattenedActions.count == 1)
+        }
+        let browser = PaceFastActionCommandParser.parse(transcript: "Can you open Hacker News in Chrome please?")
+        guard case .openBrowser(let request) = browser?.executionPlan.flattenedActions.first else {
+            Issue.record("Expected Chrome")
+            return
+        }
+        #expect(request.browserName == "Google Chrome")
+        #expect(request.url == "https://news.ycombinator.com")
+    }
+
+    @Test func politePrefixNeverBroadensOtherActionsOrPartialUtterances() {
+        #expect(
+            PaceFastActionCommandParser.parse(
+                transcript: "Can you please open Hacker News?", isFinalTranscript: false) == nil)
+        for phrase in [
+            "Can you please not open Hacker News?", "Can you open Hacker News and summarize it?",
+            "Please open unknown.example", "Please open Hacker News in Chrome profile Work",
+            "Can you please undo that?", "Could you open Hacker News if I ask?",
+            "How can you open Hacker News?", "Please open Hacker News tomorrow",
+        ] {
+            #expect(PaceFastActionCommandParser.parse(transcript: phrase) == nil)
+        }
+    }
+
     @Test func plannerCanComposeWorkAppsAndFolderSpecificCodexSession() {
         let result = PaceActionTagParser.parseActions(
             from: """

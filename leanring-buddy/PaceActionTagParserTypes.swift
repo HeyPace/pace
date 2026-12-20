@@ -1050,11 +1050,13 @@ nonisolated enum PaceFastActionCommandParser {
             )
         }
 
-        if let urlString = parseURLCommand(from: normalizedTranscript) {
+        let websiteCommand = isFinalTranscript ? politeWebsiteCommand(normalizedTranscript) : nil
+        let navigation = websiteCommand ?? normalizedTranscript
+        if let urlString = parseURLCommand(from: navigation, aliasesOnly: websiteCommand != nil) {
             return PaceFastActionParseResult(
                 spokenText: "opening \(displayNameForOpenedURL(urlString)).",
                 executionPlan: .serial(actions: [
-                    requestedBrowser(in: normalizedTranscript).map {
+                    requestedBrowser(in: navigation).map {
                         .openBrowser(.init(browserName: $0, url: urlString, chromeProfile: nil))
                     } ?? .openURL(urlString)
                 ])
@@ -1429,7 +1431,23 @@ nonisolated enum PaceFastActionCommandParser {
         "product hunt": "https://producthunt.com",
     ]
 
-    private static func parseURLCommand(from normalizedTranscript: String) -> String? {
+    // Keep conversational phrasing local only for complete, allowlisted site names.
+    // Partial speech, arbitrary domains and unrelated action parsers keep their original rules.
+    private static func politeWebsiteCommand(_ transcript: String) -> String? {
+        var command = transcript
+        for prefix in ["can you ", "could you ", "would you "] where command.hasPrefix(prefix) {
+            command.removeFirst(prefix.count)
+            break
+        }
+        if command.hasPrefix("please ") { command.removeFirst("please ".count) }
+        for suffix in [", please", " please"] where command.hasSuffix(suffix) {
+            command.removeLast(suffix.count)
+            break
+        }
+        return command == transcript ? nil : command
+    }
+
+    private static func parseURLCommand(from normalizedTranscript: String, aliasesOnly: Bool) -> String? {
         for prefix in ["open ", "go to ", "visit ", "navigate to "] {
             guard normalizedTranscript.hasPrefix(prefix) else { continue }
             let rawURLTarget = strippingBrowserSuffix(
@@ -1437,7 +1455,7 @@ nonisolated enum PaceFastActionCommandParser {
                     .trimmingCharacters(in: .whitespacesAndNewlines)
             )
             // 1. A literal URL ("github.com", "https://…").
-            if let directURL = normalizedURLString(from: rawURLTarget) {
+            if !aliasesOnly, let directURL = normalizedURLString(from: rawURLTarget) {
                 return directURL
             }
             // 2. A spoken site name ("hacker news", "github").
