@@ -9,7 +9,7 @@
 //
 //  Streaming strategy: push-to-talk utterances are short (seconds, not
 //  minutes), so the session accumulates 16 kHz mono samples and
-//  re-transcribes the WHOLE buffer on a ~1.2s cadence for live partials,
+//  decodes an early draft and scales back updates for longer captures,
 //  then runs one final pass when the user releases the key. Simpler and
 //  more robust than incremental windowing at these lengths; revisit if
 //  PTT ever allows >60s holds.
@@ -137,12 +137,16 @@ final class WhisperKitTranscriptionProvider: BuddyTranscriptionProvider {
             speechAudio = amplifiedAudio
         }
         try Task.checkCancellation()
-        let transcript = try await decode(speechAudio, options)
+        // The default one-second end exclusion would skip the entire short command.
+        // Only reduce it after the same speech checks used for longer commands.
+        var captureOptions = options
+        if (5_120...16_000).contains(speechAudio.count) { captureOptions.windowClipTime = 0.25 }
+        let transcript = try await decode(speechAudio, captureOptions)
         guard transcript.isEmpty, options.promptTokens?.isEmpty == false else { return transcript }
         try Task.checkCancellation()
         // Keep Whisper's own no-speech threshold. Retry only without the
         // optional vocabulary that can bias a weak first decode.
-        var unbiasedOptions = options
+        var unbiasedOptions = captureOptions
         unbiasedOptions.promptTokens = nil
         return try await decode(speechAudio, unbiasedOptions)
     }
@@ -231,13 +235,32 @@ private final class WhisperKitRuntimeCache: @unchecked Sendable {
     }
 }
 
-private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSession {
+protocol PaceDisplayDraftSession: AnyObject {
+    func setDisplayDraftHandler(_ handler: @escaping (String) -> Void)
+}
+
+nonisolated struct PaceDraftSchedule {
+    enum Delivery { case display, regular }
+
+    // 16 kHz mono. Extra decodes are display-only, never speculation or timeout input.
+    private var nextSample = 10_240
+    private var nextRegularSample = 19_200
+
+    mutating func delivery(sampleCount: Int) -> Delivery? {
+        guard sampleCount >= nextSample else { return nil }
+        nextSample = sampleCount + (sampleCount < 80_000 ? 10_240 : 19_200)
+        guard sampleCount >= nextRegularSample else { return .display }
+        nextRegularSample = sampleCount + 19_200
+        return .regular
+    }
+}
+
+private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSession, PaceDisplayDraftSession {
     /// Leave time for a second decode when the first returns no words.
     /// CompanionManager's independent 12-second watchdog still bounds waiting.
     let finalTranscriptFallbackDelaySeconds: TimeInterval = 8
 
     private static let targetSampleRate = 16_000.0
-    private static let partialCadenceSeconds = 1.2
 
     private let pipeline: WhisperKit
     private let decodingOptions: DecodingOptions
@@ -253,7 +276,12 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
     private var partialTask: Task<Void, Never>?
     private var finalTask: Task<Void, Never>?
     private var isTranscribing = false
-    private var lastPartialAt = Date.distantPast
+    private var schedule = PaceDraftSchedule()
+    private var displayDraftHandler: ((String) -> Void)?
+
+    func setDisplayDraftHandler(_ handler: @escaping (String) -> Void) {
+        sampleLock.withLock { displayDraftHandler = handler }
+    }
 
     init(
         pipeline: WhisperKit,
@@ -291,9 +319,10 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
             return
         }
         samples.append(contentsOf: incoming)
+        if !isTranscribing, let delivery = schedule.delivery(sampleCount: samples.count) {
+            schedulePartialLocked(delivery)
+        }
         sampleLock.unlock()
-
-        schedulePartialIfDue()
     }
 
     func requestFinalTranscript() {
@@ -304,10 +333,8 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
         }
         finalRequested = true
         let snapshot = samples
-        sampleLock.unlock()
-        partialTask?.cancel()
-
-        finalTask = Task { [weak self] in
+        let preview = partialTask
+        finalTask = Task(priority: .userInitiated) { [weak self] in
             guard let self else { return }
             do {
                 let text = try await self.transcribeFinalCapture(snapshot)
@@ -317,41 +344,38 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
                 if !Task.isCancelled { self.onError(error) }
             }
         }
+        sampleLock.unlock()
+        preview?.cancel()
     }
 
     func cancel() {
         sampleLock.lock()
         finalRequested = true
         samples.removeAll()
+        let preview = partialTask
+        let final = finalTask
         sampleLock.unlock()
-        partialTask?.cancel()
-        finalTask?.cancel()
+        preview?.cancel()
+        final?.cancel()
     }
 
-    private func schedulePartialIfDue() {
-        guard Date().timeIntervalSince(lastPartialAt) >= Self.partialCadenceSeconds,
-            !isTranscribing
-        else { return }
-        lastPartialAt = Date()
-        isTranscribing = true
-
-        sampleLock.lock()
+    private func schedulePartialLocked(_ delivery: PaceDraftSchedule.Delivery) {
         let snapshot = samples
-        let cancelled = finalRequested
-        sampleLock.unlock()
-        guard !cancelled, !snapshot.isEmpty else {
-            isTranscribing = false
-            return
-        }
-
+        let publish = delivery == .display ? displayDraftHandler : onTranscriptUpdate
+        guard let publish else { return }
+        isTranscribing = true
         partialTask = Task { [weak self] in
             guard let self else { return }
-            defer { self.isTranscribing = false }
+            defer { self.sampleLock.withLock { self.isTranscribing = false } }
             do {
-                let text = try await self.transcribe(snapshot)
-                if !Task.isCancelled, !text.isEmpty {
-                    self.onTranscriptUpdate(text)
+                var options = self.decodingOptions
+                if delivery == .display {
+                    // WhisperKit otherwise skips subsecond windows. Keep final decoding independent.
+                    if snapshot.count <= 16_000 { options.windowClipTime = 0.25 }
+                    options.promptTokens = options.promptTokens.map { Array($0.prefix(32)) }
                 }
+                let text = try await Self.transcribe(snapshot, pipeline: self.pipeline, decodingOptions: options)
+                if !Task.isCancelled, !text.isEmpty { publish(text) }
             } catch {
                 // Partial failures are non-fatal — the final pass decides.
             }
@@ -379,10 +403,6 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
                 outcome: transcript.isEmpty ? "empty" : "recognized")
         }
         return transcript
-    }
-
-    private func transcribe(_ audio: [Float]) async throws -> String {
-        try await Self.transcribe(audio, pipeline: pipeline, decodingOptions: decodingOptions)
     }
 
     static func transcribe(

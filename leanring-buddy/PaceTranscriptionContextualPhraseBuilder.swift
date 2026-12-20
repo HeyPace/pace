@@ -17,6 +17,15 @@ enum PaceTranscriptionContextualPhraseBuilder {
     ) -> [String] {
         var candidatePhrases: [String] = [
             "Pace",
+            "Hacker News",
+            "GitHub",
+            "GitHub pull requests",
+            "YouTube",
+            "Gmail",
+            "ChatGPT",
+            "Stack Overflow",
+            "Product Hunt",
+            "Reddit",
             "Raycast",
             "LM Studio",
             "Qwen",

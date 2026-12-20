@@ -350,6 +350,7 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
     private var activeStartSource: BuddyDictationStartSource?
     private var activeCaptureSessionIdentifier = UUID()
     private let captureAcknowledgementGate = PaceCaptureAcknowledgementGate()
+    var onDisplayDraft: ((String) -> Void)?
     var onAudioCaptured: ((PaceCapturedAudio) -> Void)?
     var onNoSpeechRecognized: (() -> Void)?
     var onTranscriptFinalized: (() -> Void)?
@@ -758,6 +759,16 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
         guard activeCaptureSessionIdentifier == captureSessionIdentifier, !Task.isCancelled else {
             activeTranscriptionSession.cancel()
             return
+        }
+        (activeTranscriptionSession as? PaceDisplayDraftSession)?.setDisplayDraftHandler { [weak self] text in
+            Task { @MainActor in
+                guard let self, self.activeCaptureSessionIdentifier == captureSessionIdentifier,
+                    !self.hasReceivedFinalTranscript
+                else { return }
+                self.captureAcknowledgementGate.deliverRecognitionResult(for: captureSessionIdentifier) {
+                    self.onDisplayDraft?(text)
+                }
+            }
         }
         self.activeTranscriptionSession = activeTranscriptionSession
         print("🎙️ PacePushToTalkManager: provider ready, starting audio engine")

@@ -44,12 +44,20 @@ struct PaceDialogueMessageView: View {
                         .paceControlHoverHighlight(cornerRadius: DS.Radius.control)
                         .pointerCursor()
                 } else {
-                    Text(readableMessage(message.bodyText))
-                        .font(appearance.font(size: isFromUser ? 13 : 14))
-                        .lineSpacing(appearance.lineSpacing(existing: isFromUser ? 3 : 5))
-                        .foregroundStyle(DS.Colors.textPrimary.opacity(isFromUser ? 0.9 : 1))
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if message.id == "live-speech-draft" {
+                        Label("Live draft", systemImage: "waveform")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(DS.Colors.textSecondary)
+                    }
+                    Text(
+                        message.id == "live-speech-draft"
+                            ? AttributedString(message.bodyText) : readableMessage(message.bodyText)
+                    )
+                    .font(appearance.font(size: isFromUser ? 13 : 14))
+                    .lineSpacing(appearance.lineSpacing(existing: isFromUser ? 3 : 5))
+                    .foregroundStyle(DS.Colors.textPrimary.opacity(isFromUser ? 0.9 : 1))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 if let generatedImagePreview {
                     Image(nsImage: generatedImagePreview)
@@ -329,7 +337,8 @@ struct PaceDialogueCurrentStatusView: View {
             hudDetail: companionManager.currentTurnHUDState.detail,
             isPreparing: companionManager.buddyDictationManager.isPreparingToRecord,
             isFinalizing: companionManager.buddyDictationManager.isFinalizingTranscript,
-            startedAt: companionManager.currentRequestStartedAt, now: date)
+            startedAt: companionManager.currentRequestStartedAt, now: date,
+            hasLiveDraft: !companionManager.liveSpeechDraft.isEmpty)
         let displayedTitle =
             signalState == .blocked ? companionManager.currentTurnHUDState.title : feedback.title
         return HStack(alignment: .top, spacing: 10) {

@@ -142,6 +142,8 @@ final class TurnBudget {
 
     enum Stage: String, CaseIterable {
         case pttPress
+        case firstDraft
+        case audioCaptured
         case sttComplete
         case intentClassified
         case vlmStart

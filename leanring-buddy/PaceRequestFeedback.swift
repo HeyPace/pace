@@ -8,7 +8,7 @@ nonisolated struct PaceRequestFeedback: Equatable {
 
     static func resolve(
         state: PaceSignalState, hudDetail: String?, isPreparing: Bool,
-        isFinalizing: Bool, startedAt: Date?, now: Date
+        isFinalizing: Bool, startedAt: Date?, now: Date, hasLiveDraft: Bool = false
     ) -> Self {
         let seconds = startedAt.map { max(0, Int(now.timeIntervalSince($0))) }
         let elapsed = seconds.map { $0 < 60 ? "\($0)s" : "\($0 / 60)m \($0 % 60)s" }
@@ -24,13 +24,15 @@ nonisolated struct PaceRequestFeedback: Equatable {
         }
         if isFinalizing {
             return Self(
-                title: "Transcribing…", detail: "Audio received. Turning it into words.", elapsedLabel: elapsed,
+                title: hasLiveDraft ? "Checking final words…" : "Transcribing…",
+                detail: hasLiveDraft ? nil : "Audio received. Turning it into words.", elapsedLabel: elapsed,
                 showsSpinner: true)
         }
         switch state {
         case .listening:
             return Self(
-                title: "Listening", detail: "Speak naturally. Your words will appear below.", elapsedLabel: elapsed,
+                title: "Listening", detail: hasLiveDraft ? nil : "Speak naturally. Your words will appear below.",
+                elapsedLabel: elapsed,
                 showsSpinner: false)
         case .understanding, .acting:
             let detail: String?
