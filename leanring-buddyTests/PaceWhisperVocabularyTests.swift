@@ -6,6 +6,15 @@ import Testing
 @testable import Pace
 
 struct PaceWhisperVocabularyTests {
+    @Test func firstEnglishWordKeepsTheExistingPreviewAndRegularDeadlines() {
+        var schedule = PaceDraftSchedule(earlyEnglishPreview: true)
+        #expect(schedule.delivery(sampleCount: 5_119) == nil)
+        #expect(schedule.delivery(sampleCount: 5_120) == .display)
+        #expect(schedule.delivery(sampleCount: 9_600) == nil)
+        #expect(schedule.delivery(sampleCount: 10_240) == .display)
+        #expect(schedule.delivery(sampleCount: 20_480) == .regular)
+    }
+
     @Test func earlyDraftsDoNotAdvanceRegularHypotheses() {
         var schedule = PaceDraftSchedule()
         #expect(schedule.delivery(sampleCount: 10_239) == nil)

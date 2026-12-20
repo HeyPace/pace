@@ -243,11 +243,19 @@ nonisolated struct PaceDraftSchedule {
     enum Delivery { case display, regular }
 
     // 16 kHz mono. Extra decodes are display-only, never speculation or timeout input.
-    private var nextSample = 10_240
+    private var nextSample: Int
+
+    init(earlyEnglishPreview: Bool = false) {
+        nextSample = earlyEnglishPreview ? 5_120 : 10_240
+    }
     private var nextRegularSample = 19_200
 
     mutating func delivery(sampleCount: Int) -> Delivery? {
         guard sampleCount >= nextSample else { return nil }
+        if sampleCount < 10_240 {
+            nextSample = 10_240
+            return .display
+        }
         nextSample = sampleCount + (sampleCount < 80_000 ? 10_240 : 19_200)
         guard sampleCount >= nextRegularSample else { return .display }
         nextRegularSample = sampleCount + 19_200
@@ -276,7 +284,7 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
     private var partialTask: Task<Void, Never>?
     private var finalTask: Task<Void, Never>?
     private var isTranscribing = false
-    private var schedule = PaceDraftSchedule()
+    private var schedule: PaceDraftSchedule
     private var displayDraftHandler: ((String) -> Void)?
 
     func setDisplayDraftHandler(_ handler: @escaping (String) -> Void) {
@@ -292,6 +300,7 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
         onError: @escaping (Error) -> Void
     ) {
         self.pipeline = pipeline
+        self.schedule = PaceDraftSchedule(earlyEnglishPreview: languageMode == .english)
         self.decodingOptions = WhisperKitTranscriptionProvider.decodingOptions(
             languageMode: languageMode,
             contextualPromptTokens: contextualPromptTokens)
@@ -378,7 +387,14 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
                 guard !Task.isCancelled, !text.isEmpty, self.sampleLock.withLock({ !self.finalRequested }) else {
                     return
                 }
-                publish(text)
+                // At 320 ms the model often predicts words beyond the audio.
+                if delivery == .display, snapshot.count < 10_240 {
+                    if let firstWord = text.split(whereSeparator: { $0.isWhitespace }).first {
+                        publish(String(firstWord))
+                    }
+                } else {
+                    publish(text)
+                }
             } catch {
                 // Partial failures are non-fatal — the final pass decides.
             }
