@@ -112,6 +112,13 @@ final class PaceAgentAdminTests: XCTestCase {
             record(.textOnly, 300), record(.textOnly, nil), record(.textOnly, 100),
             record(.planner, 500), record(.fastPath, nil),
         ]
+        for milliseconds in [1999, 2000, 13843] {
+            manager.recentToolCallDebugRecords.append(
+                .init(
+                    transcript: "", lane: .planner, routingDetail: "", rawPlannerOutput: "", spokenText: "",
+                    parsedActionsSummary: "open_url: example", dispatchSummary: "", plannerLatencyMs: milliseconds))
+        }
+        XCTAssertEqual(PaceDebugSettingsTab.slowWebsitePlans(manager.recentToolCallDebugRecords), [2000, 13843])
         for section in PaceDebugSettingsTab.Section.allCases {
             try render(
                 PaceDebugSettingsTab(companionManager: manager, navigate: { _ in }, initialSection: section),
@@ -120,6 +127,64 @@ final class PaceAgentAdminTests: XCTestCase {
         for width in [620, 700, 744] {
             try render(PaceTraceConsole(traces: [trace], selected: .constant(trace.id)), width: width, name: "trace")
             try render(PaceCancellationView(stop: .constant(350), ignore: .constant(false)), width: width, name: "race")
+        }
+    }
+
+    func testTimingRecordsSurviveRestartWithoutBorrowingPreviousTurn() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let audit = PaceAPIAuditLog(logFileURL: url)
+        _ = audit.beginTurn()
+        let budget = PaceLatencyBudget(audit: audit)
+        _ = budget.startTurn(trigger: .pushToTalk)
+        budget.mark(.sttComplete)
+        _ = budget.startTurn(trigger: .deeplink)
+        budget.cancelTurn()
+        budget.cancelTurn()
+        _ = budget.startTurn(trigger: .pushToTalk)
+        budget.finishTurn()
+        budget.finishTurn()
+        audit.waitForPendingWrites()
+        let reopened = PaceAPIAuditLog(logFileURL: url)
+        let entries = reopened.readAllEntries()
+        XCTAssertEqual(entries.map(\.outcome), ["replaced", "cancelled", "completed"])
+        XCTAssertTrue(entries.allSatisfy { $0.turnId == nil && $0.durationWasMeasured == true })
+        XCTAssertTrue(entries.first?.detail?.contains("sttComplete=") == true)
+        XCTAssertEqual(budget.recentTurns.count, 1)
+        let snapshot = PaceUsageSnapshot(logData: reopened.retainedLogData(), now: Date())
+        XCTAssertEqual(snapshot.findings.completed, 1)
+        XCTAssertEqual(snapshot.findings.replaced, 1)
+        XCTAssertEqual(snapshot.findings.cancelled, 1)
+        XCTAssertEqual(snapshot.failureCount, 0)
+    }
+
+    func testFindingsUseFixedLabelsAndSeparateMissingEvidence() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func event(_ subsystem: String, _ operation: String, _ outcome: String) throws -> Data {
+            try JSONSerialization.data(withJSONObject: [
+                "at": now.formatted(.iso8601), "subsystem": subsystem, "operation": operation,
+                "outcome": outcome, "target": "private", "detail": "private",
+            ])
+        }
+        let failure = try event("planner.private", "private", "transport_error")
+        let snapshot = try PaceUsageSnapshot(
+            logData: [
+                failure, failure, Data("broken".utf8), event("private", "private", ""),
+                event("dictation", "capture_summary", "no_samples"),
+                event("dictation", "whisper_final_decode", "empty"), event("private", "private", "cancelled"),
+            ], now: now)
+        let findings = snapshot.findings
+        XCTAssertEqual(findings.ranked.first?.key, "Planner · transport failure")
+        XCTAssertEqual(findings.ranked.first?.value, 2)
+        XCTAssertEqual(findings.counts.count, 3)
+        XCTAssertFalse(findings.counts.keys.joined().contains("private"))
+        XCTAssertEqual(findings.unlinkedFailures, 2)
+        XCTAssertEqual(findings.unreadable, 1)
+        XCTAssertEqual(findings.missingOutcome, 1)
+        XCTAssertEqual(snapshot.failureCount, 2)
+        let admin = PaceDebugSettingsTab(companionManager: CompanionManager(), navigate: { _ in })
+        for width in [390, 620, 744, 1024] {
+            try render(admin.diagnosticSummary(findings), width: width, name: "diagnostics")
         }
     }
 

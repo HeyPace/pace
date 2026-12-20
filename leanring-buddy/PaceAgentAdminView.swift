@@ -77,11 +77,27 @@ struct PaceDebugSettingsTab: View {
             }
     }
 
+    static func slowWebsitePlans(_ records: [PaceToolCallDebugRecord]) -> [Int] {
+        records.compactMap { record in
+            guard record.lane == .planner, let duration = record.plannerLatencyMs, duration >= 2000,
+                record.parsedActionsSummary.hasPrefix("open_url:"),
+                !record.parsedActionsSummary.contains("\n")
+            else { return nil }
+            return duration
+        }
+    }
+
     private var routeMetrics: some View {
         let records = companionManager.recentToolCallDebugRecords
         let screenCount = records.filter { ($0.screenElementCount ?? 0) > 0 }.count
         return VStack(alignment: .leading, spacing: 12) {
             Text("Recent voice and chat routes").font(.headline)
+            let slowPlans = Self.slowWebsitePlans(records)
+            if let longest = slowPlans.max() {
+                Text("Website plans taking at least 2 s · \(slowPlans.count) · longest \(longest.formatted()) ms")
+                    .foregroundStyle(DS.Colors.warning)
+                Text("Check Raw traces for a missed local command. A complex request may need planning.").adminHint()
+            }
             Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 9) {
                 GridRow {
                     Text("Route")
@@ -129,8 +145,10 @@ struct PaceDebugSettingsTab: View {
         }
         Text("One turn can produce many events. Missing logs and unrecorded failures are outside this view.")
             .adminHint()
+        diagnosticSummary(snapshot.findings)
         let groups = Dictionary(grouping: snapshot.rows) { row in
             switch row.subsystem.split(separator: ".").first {
+            case "timing": "Turn timing"
             case "planner": "Planning"
             case "action", "mcp": "Actions & tools"
             case "tts", "dictation": "Speech"
@@ -162,6 +180,38 @@ struct PaceDebugSettingsTab: View {
         }
         Text("Review off-device requests in Privacy. Local usage breaks down latency by Power, workflow and provider.")
             .adminHint()
+    }
+
+    func diagnosticSummary(_ findings: PaceAuditFindings) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("What to investigate · 24 hours").font(.headline)
+            if findings.counts.isEmpty {
+                Text("No recognized warning or failure in retained events.").adminHint()
+            }
+            ForEach(findings.ranked, id: \.key) { item in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(item.key)
+                    Spacer()
+                    Text(item.value.formatted()).monospacedDigit().foregroundStyle(DS.Colors.warning)
+                }
+            }
+            Text(
+                "Counts are events. Silence can produce empty transcripts. Inspect Raw traces before drawing conclusions."
+            )
+            .adminHint()
+            Divider()
+            Text("Timing records").font(.headline)
+            Text("\(findings.completed) completed · \(findings.cancelled) cancelled · \(findings.replaced) replaced")
+                .monospacedDigit()
+            Text("A new turn replaces any unfinished timer. Completion only means timing ended.").adminHint()
+            Divider()
+            Text("Logging gaps").font(.headline)
+            Text(
+                "\(findings.unlinkedFailures) failures without a turn ID · \(findings.missingOutcome) events without an outcome"
+            )
+            Text("\(findings.unreadable) unreadable rows across both retained files, including outside this window.")
+                .adminHint()
+        }.adminPanel()
     }
 
     @ViewBuilder private var evaluations: some View {

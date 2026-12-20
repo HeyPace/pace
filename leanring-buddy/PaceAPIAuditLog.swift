@@ -161,6 +161,18 @@ nonisolated final class PaceAPIAuditLog: @unchecked Sendable {
         }
     }
 
+    enum TimingOutcome: String {
+        case completed, cancelled, replaced
+    }
+
+    // Capture can end before a transcript gets a turn ID. Never attach it to a previous turn.
+    func recordTiming(trigger: String, outcome: TimingOutcome, elapsed: Int, offsets: String, at date: Date) {
+        let entry = PaceAPIAuditEntry(
+            at: date, turnId: nil, subsystem: "timing", operation: "turn_summary", target: trigger,
+            durationMilliseconds: elapsed, durationWasMeasured: true, outcome: outcome.rawValue, detail: offsets)
+        queue.async { [weak self] in self?.append(entry) }
+    }
+
     /// Synchronously flushes pending writes — for tests.
     func waitForPendingWrites() {
         queue.sync {}
