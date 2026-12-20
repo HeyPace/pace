@@ -65,12 +65,29 @@ final class PaceGlimmerTests: XCTestCase {
         var result: [String: Any] = ["content": " Lisbon ", "truncated": false, "stop_type": "eos"]
         XCTAssertEqual(try PaceGlimmerEverydayClient.validated(result), "Lisbon")
         for change: [String: Any] in [
-            ["truncated": true], ["stop_type": "limit"], ["content": "<|start|>analysis"],
+            ["truncated": true], ["stop_type": "limit"], ["content": "<|start|>analysis"], ["content": " "],
+            ["stop_type": "word"], ["stop_type": "word", "stopping_word": "<|eom|>"],
+            ["stop_type": "word", "stopping_word": "<|start|>"],
         ] {
             XCTAssertThrowsError(try PaceGlimmerEverydayClient.validated(result.merging(change) { _, new in new }))
         }
         result.removeValue(forKey: "stop_type")
         XCTAssertThrowsError(try PaceGlimmerEverydayClient.validated(result))
+    }
+
+    func testCriticalPressureExplainsInterruptedRequests() async {
+        let runtime = PaceGlimmerRuntime.shared
+        defer { runtime.handlePressure(.normal) }
+        do {
+            try await runtime.withRequest {
+                runtime.handlePressure(.critical)
+                runtime.handlePressure(.normal)
+                throw CancellationError()
+            }
+            XCTFail("Expected a memory pressure failure")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("memory pressure"))
+        }
     }
 
     func testLiveDirectAnswersAndPressureWhenRequested() async throws {

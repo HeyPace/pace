@@ -18,31 +18,31 @@ final class PaceGlimmerPlanner: BuddyPlannerClient {
         onTextChunk: @MainActor @Sendable (String) -> Void
     ) async throws -> (text: String, duration: TimeInterval) {
         let runtime = PaceGlimmerRuntime.shared
-        try runtime.beginRequest()
-        defer { runtime.endRequest() }
-        let client = try await runtime.client(actions: usesStructuredActionOutput)
-        try Task.checkCancellation()
-        if usesStructuredActionOutput {
-            let startedAt = Date()
-            for attempt in 1...2 {
-                try Task.checkCancellation()
-                let instructions =
-                    attempt == 1
-                    ? systemPrompt
-                    : systemPrompt + "\nFor one action use payload.name and payload.args with exact keys."
-                let result = try await client.generateResponseStreaming(
-                    images: [], systemPrompt: instructions, conversationHistory: conversationHistory,
-                    userPrompt: userPrompt, onTextChunk: { _ in })
-                try Task.checkCancellation()
-                guard Self.canDeliverStructuredResponse(result.text) else { continue }
-                onTextChunk(result.text)
-                return (result.text, Date().timeIntervalSince(startedAt))
+        return try await runtime.withRequest {
+            let client = try await runtime.client(actions: usesStructuredActionOutput)
+            try Task.checkCancellation()
+            if usesStructuredActionOutput {
+                let startedAt = Date()
+                for attempt in 1...2 {
+                    try Task.checkCancellation()
+                    let instructions =
+                        attempt == 1
+                        ? systemPrompt
+                        : systemPrompt + "\nFor one action use payload.name and payload.args with exact keys."
+                    let result = try await client.generateResponseStreaming(
+                        images: [], systemPrompt: instructions, conversationHistory: conversationHistory,
+                        userPrompt: userPrompt, onTextChunk: { _ in })
+                    try Task.checkCancellation()
+                    guard Self.canDeliverStructuredResponse(result.text) else { continue }
+                    onTextChunk(result.text)
+                    return (result.text, Date().timeIntervalSince(startedAt))
+                }
+                throw InvalidPlan()
             }
-            throw InvalidPlan()
+            return try await client.generateResponseStreaming(
+                images: [], systemPrompt: systemPrompt, conversationHistory: conversationHistory,
+                userPrompt: userPrompt, onTextChunk: onTextChunk)
         }
-        return try await client.generateResponseStreaming(
-            images: [], systemPrompt: systemPrompt, conversationHistory: conversationHistory,
-            userPrompt: userPrompt, onTextChunk: onTextChunk)
     }
 
     static func canDeliverStructuredResponse(_ text: String) -> Bool {
@@ -103,6 +103,9 @@ final class PaceGlimmerRuntime {
     private var instance: Instance?
     private var activeRequests = 0
     private var underPressure = false
+    private var criticalPressureGeneration = 0
+    private let pressureFailure = RuntimeFailure(
+        message: "Glimmer paused for memory pressure. Free memory and try again.")
     private let pressureSource = DispatchSource.makeMemoryPressureSource(
         eventMask: [.normal, .warning, .critical], queue: .main)
 
@@ -126,20 +129,30 @@ final class PaceGlimmerRuntime {
     }
 
     func handlePressure(_ event: DispatchSource.MemoryPressureEvent) {
+        if event.contains(.critical) { criticalPressureGeneration += 1 }
         underPressure = !event.isDisjoint(with: [.warning, .critical])
         if underPressure && (activeRequests == 0 || event.contains(.critical)) { stop() }
     }
 
-    fileprivate func beginRequest() throws {
-        guard !underPressure else {
-            throw RuntimeFailure(message: "Glimmer paused for memory pressure. Free memory and try again.")
-        }
+    func withRequest<Result>(_ operation: @MainActor () async throws -> Result) async throws -> Result {
+        try Task.checkCancellation()
+        guard !underPressure else { throw pressureFailure }
+        let generation = criticalPressureGeneration
         activeRequests += 1
-    }
-
-    fileprivate func endRequest() {
-        activeRequests -= 1
-        if activeRequests == 0 && underPressure { stop() }
+        defer {
+            activeRequests -= 1
+            if activeRequests == 0 && underPressure { stop() }
+        }
+        do {
+            let result = try await operation()
+            try Task.checkCancellation()
+            guard generation == criticalPressureGeneration else { throw pressureFailure }
+            return result
+        } catch {
+            try Task.checkCancellation()
+            if generation != criticalPressureGeneration { throw pressureFailure }
+            throw error
+        }
     }
 
     func stop() {
@@ -194,8 +207,6 @@ final class PaceGlimmerRuntime {
     }
 
     fileprivate func directAnswer(_ question: String) async throws -> String {
-        try beginRequest()
-        defer { endRequest() }
         let running = try await readyInstance()
         func post(_ path: String, body: [String: Any]) async throws -> [String: Any] {
             try Task.checkCancellation()
@@ -283,15 +294,21 @@ struct PaceGlimmerEverydayClient: PaceEverydayAnswerClient {
     }
 
     static func validated(_ result: [String: Any]) throws -> String {
-        guard let stop = result["stop_type"] as? String, stop == "eos" || stop == "word",
+        guard let stop = result["stop_type"] as? String,
+            stop == "eos" || (stop == "word" && result["stopping_word"] as? String == "<|eot|>"),
             result["truncated"] as? Bool == false,
             let text = result["content"] as? String, !text.contains("<|"), !text.contains("|>")
         else { throw PaceEverydayAnswerError.invalidResponse }
-        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let answer = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !answer.isEmpty else { throw PaceEverydayAnswerError.invalidResponse }
+        return answer
     }
 
     func answer(_ question: PaceEverydayQuestion) async throws -> String {
         guard Self.accepts(question.currentQuestion) else { throw PaceEverydayAnswerError.invalidResponse }
-        return try await PaceGlimmerRuntime.shared.directAnswer(question.currentQuestion)
+        let runtime = PaceGlimmerRuntime.shared
+        return try await runtime.withRequest {
+            try await runtime.directAnswer(question.currentQuestion)
+        }
     }
 }
