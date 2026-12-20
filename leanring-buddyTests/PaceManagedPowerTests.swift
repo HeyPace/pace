@@ -43,6 +43,47 @@ struct PaceManagedPowerTests {
             ])
     }
 
+    @Test func bundledLinksAreProtectedAndBounded() async throws {
+        let (root, store) = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bundled = PaceAutomationDefinition(
+            schemaVersion: 1, identifier: "hello", name: "Hello", description: "Greeting", category: "test",
+            source: .bundled, executionMode: .deterministicLocal, requiredPreferences: [],
+            steps: Array(repeating: thankYou().steps[1], count: 7))
+        func resolver() -> PacePowerComposition {
+            let inventory = PaceAutomationCatalog(
+                typedDefinitions: [bundled], recordedFlows: [], skills: [], shortcutNames: [],
+                programs: PaceUserProgramStore(directoryURL: store.programDirectoryURL).listValidPrograms())
+            return .init(store: store, catalog: inventory, typed: [bundled])
+        }
+        func save(_ name: String, _ item: String, _ count: Int = 2) throws {
+            let items = Array(repeating: item, count: count).joined(separator: " then ")
+            let text = "compose power \(name) from \(items)"
+            _ = try resolver().save(#require(PacePowerComposition.Command(text)))
+        }
+        let hello = try store.resolve("Hello", catalog: resolver().catalog)
+        #expect(throws: PaceManagedPowerError.self) { try store.setEnabled(false, power: hello) }
+        try save("Pair", "Hello")
+        let pair = try store.resolve("Pair", catalog: resolver().catalog)
+        let result = try await resolver().prepare(pair, context: .current(), validateMedia: { _ in })
+        #expect(result.plan.steps.count == 14)
+        try save("Eight", "Hello", 8)
+        let eight = try store.resolve("Eight", catalog: resolver().catalog)
+        await #expect(throws: PaceManagedPowerError.self) {
+            _ = try await resolver().prepare(eight, context: .current(), validateMedia: { _ in })
+        }
+        #expect(throws: PaceManagedPowerError.self) { try save("Nine", "Hello", 9) }
+        #expect(throws: PaceManagedPowerError.self) { try save("Crowded", "Pair", 7) }
+        func nest(_ name: String, around child: String) throws {
+            let text = "compose power \(name) from Hello then \(child)"
+            _ = try resolver().save(#require(PacePowerComposition.Command(text)))
+        }
+        try nest("Double", around: "Pair")
+        try nest("Triple", around: "Double")
+        try nest("Fourth", around: "Triple")
+        #expect(throws: PaceManagedPowerError.self) { try nest("Deep", around: "Fourth") }
+    }
+
     @Test func linkedPowersRequireCurrentEnabledExactComponents() async throws {
         let (root, store) = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }

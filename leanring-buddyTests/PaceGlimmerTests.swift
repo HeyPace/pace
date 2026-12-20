@@ -300,6 +300,41 @@ final class PaceGlimmerTests: XCTestCase {
             PaceTextAnswerPurpose.selectedPlanner.routesToAutomaticGlimmer(enabled: true, transcript: "Why?"))
     }
 
+    func testLiveAutoRoutesOnlyStandaloneQuestionsToGlimmer() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["PACE_TEST_GLIMMER"] == "1")
+        let helpers = PacePowerManagerTests()
+        let (root, manager, persister, _) = try helpers.fixture()
+        let previous = manager.automaticGlimmerEnabled
+        defer {
+            manager.cancelActiveTurnTasks()
+            manager.automaticGlimmerEnabled = previous
+            PaceGlimmerRuntime.shared.stop()
+            try? FileManager.default.removeItem(at: root)
+        }
+        let selected = PacePowerManagerTests.Author()
+        selected.response = "Fixture answer."
+        manager.plannerClient = selected
+        manager.textOnlyPlannerClient = selected
+        manager.activePlannerTier = .cliDirect
+        manager.activePlannerTierCLIDirectUpstream = .codex
+        manager.automaticGlimmerEnabled = true
+        func answer(_ text: String) async {
+            helpers.begin(text, manager: manager)
+            let purpose = PaceTextAnswerPurpose.classifiedAnswer(
+                prediction: .init(intent: .pureKnowledge, confidence: 1), transcript: text,
+                hasScreenSuggestion: false, hasActiveVisualContext: false)
+            manager.handleTextOnlyPlannerFastPath(transcript: text, purpose: purpose)
+            await manager.currentResponseTask?.value
+        }
+        await answer("What is the capital of France?")
+        XCTAssertEqual(selected.calls, 0)
+        XCTAssertTrue(persister.events.values.contains { $0.role == .pace && $0.text.lowercased().contains("paris") })
+        await answer("What about its population?")
+        XCTAssertEqual(selected.calls, 1)
+        manager.activePlannerTier = .local
+        XCTAssertFalse(manager.usesAutomaticGlimmer)
+    }
+
     func testQuickControlsAtCompactWidths() throws {
         let manager = CompanionManager()
         let previous = manager.automaticGlimmerEnabled
