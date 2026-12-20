@@ -190,7 +190,8 @@ final class PaceBoundedTextAnswerPlanner: BuddyPlannerClient {
 
     var displayName: String {
         if everydayClient is PaceGlimmerEverydayClient { return "Glimmer local everyday answer" }
-        return "\(everydayClient == nil ? "Codex" : "OpenAI Responses") everyday answer → \(selectedPlanner.displayName)"
+        let provider = everydayClient == nil ? "Codex" : "OpenAI Responses"
+        return "\(provider) everyday answer → \(selectedPlanner.displayName)"
     }
     let supportsImageInput = false
     private let everydayPlanner: (any BuddyPlannerClient)?
