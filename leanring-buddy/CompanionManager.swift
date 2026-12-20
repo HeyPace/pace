@@ -841,6 +841,7 @@ final class CompanionManager: ObservableObject {
     var powerCatalogDiscoveryOverride: (() async -> PaceDiscoveredAutomationCatalog)?
     var reusableWorkAuthoringPlannerOverride: (any BuddyPlannerClient)?
     var hasRecordedCurrentTurnSpeechUserContext = false
+    var activePowerDependencies: [PaceManagedPower] = []
     var activeManagedPower: PaceManagedPower?
     var localMediaCatalog = PaceLocalMediaCatalog()
     var managedPowerStore = PaceManagedPowerStore()
@@ -1176,6 +1177,10 @@ final class CompanionManager: ObservableObject {
     @Published var activePlannerTierCLIDirectUpstream: PaceLocalCLIUpstream = {
         PacePlannerTierStore.loadConfiguration().cliDirectUpstream
     }()
+
+    @Published var automaticGlimmerEnabled = UserDefaults.standard.bool(forKey: "PaceAutomaticGlimmer") {
+        didSet { UserDefaults.standard.set(automaticGlimmerEnabled, forKey: "PaceAutomaticGlimmer") }
+    }
 
     @Published var fastEverydayAnswersEnabled = PacePlannerTierStore.fastEverydayAnswersEnabled()
 

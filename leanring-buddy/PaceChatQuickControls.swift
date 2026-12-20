@@ -72,6 +72,20 @@ struct PaceChatQuickControls: View {
         Menu {
             Text("Default planner")
             Button {
+                guard companionManager.activePlannerTierCLIDirectUpstream == .codex,
+                    PaceGlimmerRuntime.setupIssue == nil
+                else {
+                    showPlanner()
+                    return
+                }
+                companionManager.selectAutomaticGlimmer()
+            } label: {
+                Label(
+                    "Auto · Glimmer + off-device Codex",
+                    systemImage: companionManager.usesAutomaticGlimmer ? "checkmark" : "arrow.triangle.branch")
+            }
+            .help("Simple standalone questions stay local. Other planner requests can use Codex.")
+            Button {
                 companionManager.selectPlannerTierWithConsent(.museGlimmer)
                 if PaceGlimmerRuntime.setupIssue != nil { showPlanner() }
             } label: {
@@ -117,6 +131,7 @@ struct PaceChatQuickControls: View {
     }
 
     private var plannerName: String {
+        if companionManager.usesAutomaticGlimmer { return "Auto" }
         switch companionManager.activePlannerTier {
         case .museGlimmer: return "Glimmer"
         case .appleFoundationModels: return "Apple"

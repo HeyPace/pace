@@ -18,6 +18,7 @@ nonisolated struct PaceProgramDefinition: Codable, Equatable, Sendable {
     let invocationPhrases: [String]
     let requiredPreferences: [String]
     let nodes: [PaceProgramNode]
+    let components: [PacePowerComponent]?
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case schemaVersion
@@ -28,6 +29,7 @@ nonisolated struct PaceProgramDefinition: Codable, Equatable, Sendable {
         case invocationPhrases
         case requiredPreferences
         case nodes
+        case components
     }
 
     init(
@@ -38,7 +40,8 @@ nonisolated struct PaceProgramDefinition: Codable, Equatable, Sendable {
         category: String,
         invocationPhrases: [String],
         requiredPreferences: [String],
-        nodes: [PaceProgramNode]
+        nodes: [PaceProgramNode],
+        components: [PacePowerComponent]? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.identifier = identifier
@@ -48,6 +51,7 @@ nonisolated struct PaceProgramDefinition: Codable, Equatable, Sendable {
         self.invocationPhrases = invocationPhrases
         self.requiredPreferences = requiredPreferences
         self.nodes = nodes
+        self.components = components
     }
 
     init(from decoder: Decoder) throws {
@@ -71,6 +75,7 @@ nonisolated struct PaceProgramDefinition: Codable, Equatable, Sendable {
         category = try container.decode(String.self, forKey: .category)
         invocationPhrases = try container.decode([String].self, forKey: .invocationPhrases)
         requiredPreferences = try container.decode([String].self, forKey: .requiredPreferences)
+        components = try container.decodeIfPresent([PacePowerComponent].self, forKey: .components)
         nodes = try container.decode([PaceProgramNode].self, forKey: .nodes)
     }
 }
@@ -391,7 +396,9 @@ nonisolated enum PaceProgramValidator {
         var validationIssues: [PaceAutomationValidationIssue] = []
 
         let containsJavaScript = program.nodes.containsJavaScript
-        if program.schemaVersion != supportedSchemaVersion && program.schemaVersion != javaScriptSchemaVersion {
+        if program.schemaVersion != 3 && program.schemaVersion != supportedSchemaVersion
+            && program.schemaVersion != javaScriptSchemaVersion
+        {
             validationIssues.append(
                 .init(
                     message: "unsupported schemaVersion \(program.schemaVersion); expected \(supportedSchemaVersion)"
@@ -432,6 +439,13 @@ nonisolated enum PaceProgramValidator {
                         message: "requires unknown preference key \(requiredPreferenceKey)"
                     ))
             }
+        }
+        if program.schemaVersion == 3 || program.components != nil {
+            guard program.schemaVersion == 3, program.nodes.isEmpty, program.requiredPreferences.isEmpty,
+                let components = program.components, (2...8).contains(components.count),
+                components.allSatisfy(\.isValid)
+            else { return validationIssues + [.init(message: "Expected 2–8 pinned Powers and no inline nodes.")] }
+            return validationIssues
         }
         if program.nodes.isEmpty {
             validationIssues.append(.init(message: "must declare at least one program node"))
@@ -666,6 +680,9 @@ nonisolated enum PaceProgramCompiler {
             throw PaceProgramCompilationError.invalidProgram(validationMessages)
         }
 
+        guard program.components == nil else {
+            throw PaceProgramCompilationError.invalidProgram(["Linked Powers require the live catalog."])
+        }
         guard !program.nodes.containsJavaScript else {
             throw PaceProgramCompilationError.invalidProgram([
                 "JavaScript programs require isolated asynchronous evaluation"
@@ -898,7 +915,7 @@ nonisolated enum PaceNaturalLanguageProgramStructurer {
             jsonObject != "{}",
             let jsonData = jsonObject.data(using: .utf8),
             let program = try? JSONDecoder().decode(PaceProgramDefinition.self, from: jsonData),
-            PaceProgramValidator.validationIssues(for: program).isEmpty
+            program.components == nil, PaceProgramValidator.validationIssues(for: program).isEmpty
         else {
             return nil
         }

@@ -43,6 +43,48 @@ struct PaceManagedPowerTests {
             ])
     }
 
+    @Test func linkedPowersRequireCurrentEnabledExactComponents() async throws {
+        let (root, store) = try fixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        func resolver() -> PacePowerComposition {
+            .init(store: store, catalog: catalog(store), typed: [])
+        }
+        func save(_ text: String) throws {
+            _ = try resolver().save(#require(PacePowerComposition.Command(text)))
+        }
+        func preview(_ name: String) async throws -> PaceActionExecutionPlan {
+            let power = try store.resolve(name, catalog: catalog(store))
+            return try await resolver().prepare(power, context: .current(), validateMedia: { _ in }).plan
+        }
+        _ = try store.commit(.automation(thankYou()), catalog: catalog(store))
+        let greeting = PaceProgramDefinition(
+            schemaVersion: 2, identifier: "greet", name: "Greet", description: "Speak", category: "custom",
+            invocationPhrases: [], requiredPreferences: [], nodes: [.javascript(source: #"pace.speak("hello");"#)])
+        _ = try store.commit(.program(greeting), catalog: catalog(store))
+        #expect(throws: PaceManagedPowerError.self) { try save("compose power Duo from Thank U then Greet") }
+        try save("Compose power Duo from Thank You, then Greet.")
+        try save("compose power Trio from Duo then Greet")
+        let plan = try await preview("Trio")
+        #expect(plan.steps.count == 4)
+        #expect(plan.approvalSummary.contains("hello"))
+        let duo = try store.resolve("Duo", catalog: catalog(store))
+        let program = try resolver().readProgram(duo)
+        #expect(throws: PaceProgramCompilationError.self) {
+            try PaceProgramCompiler.compile(program, context: .current())
+        }
+        #expect(throws: PaceManagedPowerError.self) { try save("recompose power Duo from Trio then Greet") }
+        try store.setEnabled(false, power: duo)
+        await #expect(throws: PaceManagedPowerError.self) { _ = try await preview("Trio") }
+        try store.setEnabled(true, power: duo)
+        let thanks = try store.resolve("Thank You", catalog: catalog(store))
+        _ = try store.commit(.automation(thankYou("new")), replacing: thanks, catalog: catalog(store))
+        await #expect(throws: PaceManagedPowerError.self) { _ = try await preview("Duo") }
+        try save("recompose power Duo from Thank You then Greet")
+        let updated = try await preview("Duo")
+        #expect(updated.approvalSummary.contains("new"))
+        await #expect(throws: PaceManagedPowerError.self) { _ = try await preview("Trio") }
+    }
+
     @Test func installationCapabilityQuestionDoesNotStartCreatingAPower() {
         for text in [
             "What can you build and install?", "What can Pace build and install for animations?",

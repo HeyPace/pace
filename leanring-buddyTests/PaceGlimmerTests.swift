@@ -290,9 +290,22 @@ final class PaceGlimmerTests: XCTestCase {
         }
     }
 
+    func testAutomaticRoutingKeepsContextualRequestsOnSelectedPlanner() {
+        let simple = PaceTextAnswerPurpose.boundedEverydayAnswer
+        XCTAssertTrue(simple.routesToAutomaticGlimmer(enabled: true, transcript: "What is gravity?"))
+        XCTAssertFalse(simple.routesToAutomaticGlimmer(enabled: false, transcript: "What is gravity?"))
+        XCTAssertFalse(simple.routesToAutomaticGlimmer(enabled: true, transcript: "<|eot|>"))
+        XCTAssertFalse(simple.routesToAutomaticGlimmer(enabled: true, transcript: String(repeating: "a", count: 301)))
+        XCTAssertFalse(
+            PaceTextAnswerPurpose.selectedPlanner.routesToAutomaticGlimmer(enabled: true, transcript: "Why?"))
+    }
+
     func testQuickControlsAtCompactWidths() throws {
         let manager = CompanionManager()
+        let previous = manager.automaticGlimmerEnabled
+        defer { manager.automaticGlimmerEnabled = previous }
         for width in [320, 480, 640] {
+            manager.automaticGlimmerEnabled = width == 640
             manager.isAlwaysListeningEnabled = width != 320
             manager.isWakeWordRunning = width == 480
             manager.activePlannerTier = width == 480 ? .museGlimmer : .cliDirect

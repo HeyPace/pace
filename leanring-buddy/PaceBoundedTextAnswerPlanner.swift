@@ -4,6 +4,11 @@ enum PaceTextAnswerPurpose: Equatable {
     case selectedPlanner
     case boundedEverydayAnswer
 
+    @MainActor
+    func routesToAutomaticGlimmer(enabled: Bool, transcript: String) -> Bool {
+        enabled && self == .boundedEverydayAnswer && PaceGlimmerEverydayClient.accepts(transcript)
+    }
+
     static func classifiedAnswer(
         prediction: PaceIntentPrediction,
         transcript: String,

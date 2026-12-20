@@ -381,7 +381,24 @@ extension CompanionManager {
                     }
                 }
                 do {
-                    let outcome = try await PaceJavaScriptPowerRuntime.compile(program, context: context)
+                    let outcome: PaceProgramCompilationOutcome
+                    if program.components != nil {
+                        let catalog = PaceAutomationCatalog(
+                            typedDefinitions: typedDefinitions, recordedFlows: [], skills: [], shortcutNames: [],
+                            programs: programs)
+                        let resolver = PacePowerComposition(
+                            store: managedPowerStore, catalog: catalog, typed: typedDefinitions)
+                        guard let root = activeManagedPower, try resolver.readProgram(root) == program else {
+                            throw PaceManagedPowerError.changed
+                        }
+                        let result = try await resolver.prepare(
+                            root, context: context, validateMedia: { try self.validateJavaScriptPowerMedia($0) })
+                        guard isActiveTurn(turnLease) else { return }
+                        activePowerDependencies = result.dependencies
+                        outcome = .executionPlan(result.plan)
+                    } else {
+                        outcome = try await PaceJavaScriptPowerRuntime.compile(program, context: context)
+                    }
                     guard isActiveTurn(turnLease) else { return }
                     switch outcome {
                     case .executionPlan(let executionPlan):

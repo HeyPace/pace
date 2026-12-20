@@ -24,6 +24,7 @@ extension CompanionManager {
         diagramOverlayController.cancelLessonPlayback()
         mediaOverlayController.dismiss(cancelOwnedRun: false)
         activeManagedPower = nil
+        activePowerDependencies = []
         activeSkillRun = nil
         hasRecordedCurrentTurnSpeechUserContext = false
         cancelWatchSuggestionSpeech()
@@ -248,7 +249,7 @@ extension CompanionManager {
     }
 
     func prewarmTextOnlyPlannerInBackgroundIfNeeded() {
-        if activePlannerTier == .museGlimmer {
+        if usesGlimmerForEverydayAnswers {
             PaceGlimmerRuntime.shared.preload()
             return
         }
@@ -694,7 +695,19 @@ extension CompanionManager {
             // This route never sends desktop input, so the reply can stay interactive while it streams.
             presentVoiceConversationPreviewIfCurrentTurn(turnLease)
             voiceState = .processing
-            let usesOffDeviceTextPlanner = activePlannerTierIsOffDevice
+            let effectivePurpose: PaceTextAnswerPurpose =
+                activeConversationLanguageMode != .japanesePractice && screenSuggestionContext == nil
+                    && diagramOverlayController.document == nil
+                    && imageOverlayController.lastSuccessfulArtifact == nil
+                ? purpose : .selectedPlanner
+            let automaticLocalAnswer = effectivePurpose.routesToAutomaticGlimmer(
+                enabled: usesAutomaticGlimmer, transcript: transcript)
+            let answerTier: PacePlannerTier = automaticLocalAnswer ? .museGlimmer : activePlannerTier
+            let usesOffDeviceTextPlanner = !automaticLocalAnswer && activePlannerTierIsOffDevice
+            let selectedTextPlanner: any BuddyPlannerClient =
+                automaticLocalAnswer
+                ? PaceGlimmerPlanner(actions: false)
+                : (usesOffDeviceTextPlanner ? plannerClient : textOnlyPlannerClient)
             foregroundOffDeviceTurnInFlight = usesOffDeviceTextPlanner
             defer {
                 if turnLeaseRegistry.isCurrent(turnLease) { foregroundOffDeviceTurnInFlight = false }
@@ -702,17 +715,11 @@ extension CompanionManager {
             }
 
             do {
-                if !usesOffDeviceTextPlanner, let textOnlyPlannerWarmupTask {
+                if !automaticLocalAnswer, !usesOffDeviceTextPlanner, let textOnlyPlannerWarmupTask {
                     currentTurnHUDState = .understanding("finishing local model setup")
                     await textOnlyPlannerWarmupTask.value
                     guard !Task.isCancelled else { return }
                 }
-                let selectedTextPlanner = usesOffDeviceTextPlanner ? plannerClient : textOnlyPlannerClient
-                let effectivePurpose: PaceTextAnswerPurpose =
-                    activeConversationLanguageMode != .japanesePractice && screenSuggestionContext == nil
-                        && diagramOverlayController.document == nil
-                        && imageOverlayController.lastSuccessfulArtifact == nil
-                    ? purpose : .selectedPlanner
                 let historyForPlanner = conversationHistory.map { entry in
                     (userPlaceholder: entry.userTranscript, assistantResponse: entry.assistantResponse)
                 }
@@ -743,7 +750,7 @@ extension CompanionManager {
                     includeInteractiveDiagrams: false)
                 let plannerForTextOnlyTurn = BuddyPlannerClientFactory.makeTextAnswerPlanner(
                     purpose: effectivePurpose, selectedPlanner: selectedTextPlanner,
-                    tier: activePlannerTier, upstream: activePlannerTierCLIDirectUpstream,
+                    tier: answerTier, upstream: activePlannerTierCLIDirectUpstream,
                     hasAcceptedDirectSpawnConsent: PaceCloudBridgeConsent.hasAcceptedDirectSpawnConsent(),
                     canRunDirectSpawnTurn: PaceCloudBridgeConsent.canRunDirectSpawnTurn(now: Date()),
                     everydaySystemPrompt: everydaySystemPromptForTurn,
@@ -841,7 +848,7 @@ extension CompanionManager {
                 }
                 let qualityVerdict: PaceResponseQualityVerdict =
                     activeConversationLanguageMode == .japanesePractice || usesOffDeviceTextPlanner
-                        || includesValidatedDiagram
+                        || automaticLocalAnswer || includesValidatedDiagram
                     ? .adequate
                     : await responseQualityChecker.check(query: transcript, response: spokenText)
                 var qualityReRouted = false
@@ -1650,6 +1657,10 @@ extension CompanionManager {
             return
         }
         if handlePendingPowerDescription(transcript) { return }
+        if let command = PacePowerComposition.Command(transcript) {
+            await handleComposition(command, transcript: transcript)
+            return
+        }
         if imageOverlayController.state != .idle, PaceImageGenerationRequest.requestsDismissal(transcript) {
             imageOverlayController.dismiss()
             recordConversationTurn(userTranscript: transcript, assistantResponse: "Image closed.")

@@ -69,7 +69,23 @@ extension CompanionManager {
 
     // MARK: - Planner tier picker state
 
+    var usesAutomaticGlimmer: Bool {
+        automaticGlimmerEnabled && activePlannerTier == .cliDirect && activePlannerTierCLIDirectUpstream == .codex
+    }
+
+    var usesGlimmerForEverydayAnswers: Bool { activePlannerTier == .museGlimmer || usesAutomaticGlimmer }
+
+    func selectAutomaticGlimmer() {
+        guard activePlannerTierCLIDirectUpstream == .codex, PaceGlimmerRuntime.setupIssue == nil,
+            selectPlannerTierWithConsent(.cliDirect)
+        else { return }
+        automaticGlimmerEnabled = true
+        PaceGlimmerRuntime.shared.preload()
+    }
+
     func setActivePlannerTier(_ newTier: PacePlannerTier) {
+        if usesAutomaticGlimmer && newTier != .museGlimmer { PaceGlimmerRuntime.shared.stop() }
+        automaticGlimmerEnabled = false
         if newTier != activePlannerTier {
             invalidateFastAnswerCredentialPrewarm()
             diagramOverlayController.dismiss()
@@ -140,6 +156,8 @@ extension CompanionManager {
     /// app restart.
     func setCLIDirectUpstream(_ newUpstream: PaceLocalCLIUpstream) {
         if newUpstream != activePlannerTierCLIDirectUpstream {
+            if usesAutomaticGlimmer { PaceGlimmerRuntime.shared.stop() }
+            automaticGlimmerEnabled = false
             invalidateFastAnswerCredentialPrewarm()
             diagramOverlayController.dismiss()
             imageOverlayController.dismiss()

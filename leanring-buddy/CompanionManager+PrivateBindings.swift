@@ -737,7 +737,7 @@ extension CompanionManager {
             // Start a per-turn latency budget tracker.
             PaceLatencyBudget.shared.startTurn(trigger: .pushToTalk)
             prewarmFastAnswerCredentialsIfNeeded()
-            if activePlannerTier == .museGlimmer { PaceGlimmerRuntime.shared.preload() }
+            if usesGlimmerForEverydayAnswers { PaceGlimmerRuntime.shared.preload() }
             // Fire the screen-context pre-warm in parallel with dictation.
             // VLM + OCR run during the user's natural speech time (~2-5s)
             // and the result is awaited by the agent loop's first step —
@@ -786,7 +786,7 @@ extension CompanionManager {
             shortcutPressOwnsCapture = true
             let captureMode = currentDictationTrigger.captureMode
             let glimmerPreview: PaceGlimmerVoicePreview? =
-                activePlannerTier == .museGlimmer && isSpeculativePlannerRaceEnabled
+                usesGlimmerForEverydayAnswers && isSpeculativePlannerRaceEnabled
                     && currentDictationTrigger == .keyboard && voiceThreadRootID == nil
                     && activeConversationLanguageMode != .japanesePractice
                 ? PaceGlimmerVoicePreview() : nil
@@ -806,7 +806,7 @@ extension CompanionManager {
                         // Capture identity is checked before this synchronous MainActor delivery.
                         let trimmedPartial = partialTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
                         if let self, let glimmerPreview {
-                            if self.activePlannerTier == .museGlimmer && self.isSpeculativePlannerRaceEnabled
+                            if self.usesGlimmerForEverydayAnswers && self.isSpeculativePlannerRaceEnabled
                                 && self.buddyDictationManager.isRecordingFromKeyboardShortcut
                                 && self.diagramOverlayController.document == nil
                                 && self.imageOverlayController.lastSuccessfulArtifact == nil
@@ -849,7 +849,7 @@ extension CompanionManager {
                             voiceThreadRootID: voiceThreadRootID,
                             glimmerPreview: glimmerPreview?.confirm(
                                 finalTranscript,
-                                eligible: self.activePlannerTier == .museGlimmer && self.isSpeculativePlannerRaceEnabled
+                                eligible: self.usesGlimmerForEverydayAnswers && self.isSpeculativePlannerRaceEnabled
                                     && self.activeConversationLanguageMode != .japanesePractice
                                     && self.diagramOverlayController.document == nil
                                     && self.imageOverlayController.lastSuccessfulArtifact == nil))

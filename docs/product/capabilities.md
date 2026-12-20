@@ -190,6 +190,11 @@ General → Automation:
   of failed commands (`PaceDynamicToolRegistry`).
 - *Background agents* — persistent read-only summaries, drafts, and cited research. Tasks exposes results, cancellation, and retry from the beginning after interruption. Text or voice: "in the background, draft a reply to..." (`PaceBackgroundAgentRunner`).
 
+**Automatic model selection** — In the chat planner menu, choose **Auto · Glimmer + off-device Codex** after installing Glimmer and selecting Codex as the CLI provider. Short, standalone everyday questions can use local Glimmer. Contextual questions, screen requests and complex planning can go off device with consent. Choose **Muse Glimmer 1.5 · Local** for local planning.
+
+**Combine Powers** — Say “compose power Morning from Greeting then Briefing” with two to eight exact names or IDs from “list powers”. Typed automations, conditional programs, JavaScript and other linked Powers work together. Skills, recordings, Shortcuts and provider tools still run separately.
+Say “preview power Morning” to inspect the steps for the current conditions, then “run power Morning” to run with the usual action controls. A run evaluates conditions again before starting. If a component changes, inspect it first and say “recompose power Morning from Greeting then Briefing” to accept its new definition. A disabled or missing component blocks the sequence.
+
 **Powers** — Settings → Powers manages the same saved inventory as chat.
 Connections also have their own Settings page under **Connected apps & tools**.
 In chat, **Test connection** shows the tools a configured connection advertises,

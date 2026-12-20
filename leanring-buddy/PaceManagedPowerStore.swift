@@ -409,6 +409,9 @@ struct PaceManagedPowerStore {
                     separator: "; "))
         case .program:
             let program = try JSONDecoder().decode(PaceProgramDefinition.self, from: data)
+            if let components = program.components {
+                return boundedDescription(components.map(\.identifier).joined(separator: " then "))
+            }
             return boundedDescription(try describeProgramNodes(program.nodes))
         case .skill:
             guard let text = String(data: data, encoding: .utf8), let skill = PaceSkillLoader.parse(skillMarkdown: text)
@@ -534,7 +537,7 @@ struct PaceManagedPowerStore {
                 schemaVersion: authored.schemaVersion, identifier: stableIdentifier,
                 name: power?.name ?? authored.name, description: authored.description, category: authored.category,
                 invocationPhrases: authored.invocationPhrases, requiredPreferences: authored.requiredPreferences,
-                nodes: authored.nodes)
+                nodes: authored.nodes, components: authored.components)
             let issues = PaceProgramValidator.validationIssues(for: program)
             guard issues.isEmpty else {
                 throw PaceManagedPowerError.invalid(issues.map(\.message).joined(separator: "; "))

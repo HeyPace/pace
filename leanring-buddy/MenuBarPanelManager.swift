@@ -363,7 +363,7 @@ final class MenuBarPanelManager: NSObject {
 
     private func showPanel(intent: PaceConversationPanelPresentationIntent = .interactive) {
         if intent.requestsKeyboardFocus {
-            if companionManager.activePlannerTier == .museGlimmer { PaceGlimmerRuntime.shared.preload() }
+            if companionManager.usesGlimmerForEverydayAnswers { PaceGlimmerRuntime.shared.preload() }
             companionManager.prewarmFastAnswerCredentialsIfNeeded()
         }
         pendingOutsideDismissalID = nil
