@@ -80,6 +80,60 @@ final class PaceAgentAdminTests: XCTestCase {
         XCTAssertNil(learner.route(input))
     }
 
+    private final class LaunchClassifier: PaceIntentClassifying {
+        func classify(_ transcript: String) async -> PaceIntentPrediction {
+            .init(intent: .screenAction, confidence: 1)
+        }
+        func classify(_ transcript: String, conversationHistory: [(userTranscript: String, assistantResponse: String)])
+            async -> PaceIntentPrediction
+        {
+            await classify(transcript)
+        }
+    }
+
+    func testLearnedRouteReachesLocalExecutorOnceAndWithdrawsOnFailure() async throws {
+        let suite = "launch-integration-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let fixture = PacePowerManagerTests()
+        let (root, manager, _, _) = try fixture.fixture()
+        defer {
+            manager.cancelActiveTurnTasks()
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
+        manager.launchLearning = PaceLaunchLearning(defaults: defaults)
+        manager.launchLearning.observe(
+            "Pull up GitHub for me", plannerMilliseconds: 3500,
+            plan: .serial(actions: [.openURL("https://github.com")]),
+            observations: [.init(toolName: "open_url", summary: "", didOpenURL: true)])
+        let planner = PacePowerManagerTests.Author()
+        manager.plannerClient = planner
+        manager.textOnlyPlannerClient = planner
+        manager.intentClassifier = LaunchClassifier()
+        manager.captureScreensForPlanner = {
+            XCTFail("Learned launch requested screen context")
+            return []
+        }
+        var destinations: [String] = []
+        manager.actionExecutor.websiteDispatchOverride = { url in
+            destinations.append(url.absoluteString)
+            return destinations.count == 1
+        }
+        for name in ["Hacker News", "Reddit"] {
+            let transcript = "Pull up \(name) for me"
+            fixture.begin(transcript, manager: manager)
+            await manager.sendTranscriptToPlannerWithScreenshotAsync(
+                transcript: transcript, turnLease: manager.turnLeaseRegistry.currentLease)
+            await manager.currentResponseTask?.value
+            XCTAssertEqual(manager.recentToolCallDebugRecords.first?.lane, .fastPath)
+        }
+        XCTAssertEqual(planner.calls, 0)
+        XCTAssertEqual(destinations, ["https://news.ycombinator.com", "https://reddit.com"])
+        XCTAssertEqual(manager.launchLearning.evidence.hits, 1)
+        XCTAssertEqual(manager.launchLearning.evidence.withdrawals, 1)
+        XCTAssertNil(manager.launchLearning.route("Pull up GitHub for me"))
+    }
+
     func testOfflineChecksAndRaces() {
         let results = PaceLabCheck.run()
         XCTAssertEqual(results.count, 6)

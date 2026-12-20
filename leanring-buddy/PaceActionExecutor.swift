@@ -820,6 +820,7 @@ final class PaceActionExecutor {
     /// stop. The closure returns a short user-facing summary the
     /// executor folds into its observation. Default no-op preserves
     /// dry-run / unit-test behavior.
+    var websiteDispatchOverride: ((URL) -> Bool)?
     var managedPowerExecutionCheck: (() -> Bool)?
     var presentLocalMedia: ((PaceMediaPresentationRequest) async -> PaceActionExecutionObservation)?
     var speakLocalText: ((PaceSpeechRequest) async -> PaceActionExecutionObservation)?
