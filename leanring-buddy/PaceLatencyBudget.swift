@@ -36,12 +36,15 @@ final class PaceLatencyBudget {
     private(set) var recentTurns: [TurnBudget] = []
     private let maxRecentTurns = 50
 
-    private init() {}
+    private let audit: PaceAPIAuditLog
+
+    init(audit: PaceAPIAuditLog = .shared) { self.audit = audit }
 
     // MARK: - Turn lifecycle
 
     /// Start a new turn. Called at PTT press.
     func startTurn(trigger: TurnBudget.TurnTrigger) -> TurnBudget {
+        if let currentTurn { record(currentTurn, outcome: .replaced) }
         let turn = TurnBudget(trigger: trigger)
         currentTurn = turn
         return turn
@@ -62,12 +65,26 @@ final class PaceLatencyBudget {
             recentTurns.removeFirst()
         }
         turn.emitLog()
+        record(turn, outcome: .completed)
         currentTurn = nil
         return turn
     }
 
-    /// Cancel the current turn without emitting (e.g. user cancelled).
+    private func record(_ turn: TurnBudget, outcome: PaceAPIAuditLog.TimingOutcome) {
+        guard let start = turn.timestamps[.pttPress] else { return }
+        let end = turn.timestamps[.ttsComplete] ?? Date()
+        let offsets = TurnBudget.Stage.allCases.compactMap { stage -> String? in
+            guard let timestamp = turn.timestamps[stage] else { return nil }
+            return "\(stage.rawValue)=\(Int(timestamp.timeIntervalSince(start) * 1000))"
+        }
+        audit.recordTiming(
+            trigger: turn.trigger.rawValue, outcome: outcome, elapsed: max(0, Int(end.timeIntervalSince(start) * 1000)),
+            offsets: offsets.joined(separator: ","), at: end)
+    }
+
+    /// Keep interruptions out of the completed-turn latency distribution.
     func cancelTurn() {
+        if let currentTurn { record(currentTurn, outcome: .cancelled) }
         currentTurn = nil
     }
 

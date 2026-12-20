@@ -205,7 +205,67 @@ struct PaceUsageAnalyticsView: View {
     }
 }
 
+nonisolated struct PaceAuditFindings {
+    private(set) var counts: [String: Int] = [:]
+    private(set) var missingOutcome = 0
+    private(set) var unlinkedFailures = 0
+    private(set) var completed = 0
+    private(set) var cancelled = 0
+    private(set) var replaced = 0
+    var unreadable = 0
+
+    var ranked: [(key: String, value: Int)] {
+        counts.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
+    }
+
+    mutating func observe(
+        subsystem: String, operation: String, outcome: String, failed: Bool, linked: Bool
+    ) {
+        if outcome.isEmpty { missingOutcome += 1 }
+        if subsystem == "timing", operation == "turn_summary" {
+            switch outcome {
+            case "completed": completed += 1
+            case "cancelled": cancelled += 1
+            case "replaced": replaced += 1
+            default: break
+            }
+        }
+        if subsystem == "dictation", operation == "capture_summary", outcome == "no_samples" {
+            counts["No audio samples · check microphone input", default: 0] += 1
+        }
+        if subsystem == "dictation", operation == "whisper_final_decode", outcome == "empty" {
+            counts["Empty transcription · compare capture and decode", default: 0] += 1
+        }
+        guard failed else { return }
+        if !linked { unlinkedFailures += 1 }
+        // Only fixed labels belong in the summary. Tool names and raw error details can contain user data.
+        let area =
+            switch subsystem.split(separator: ".").first {
+            case "planner": "Planner"
+            case "action": "Action"
+            case "mcp": "Integration"
+            case "dictation": "Dictation"
+            case "tts": "Voice output"
+            case "credentials": "Credentials"
+            case "workflow": "Workflow"
+            default: "Other"
+            }
+        let reason: String
+        if outcome == "transport_error" {
+            reason = "transport failure"
+        } else if outcome.hasPrefix("http_") || outcome.hasPrefix("httpFailure=") {
+            reason = "HTTP failure"
+        } else if outcome == "invalid_structured_json" {
+            reason = "invalid JSON"
+        } else {
+            reason = "recorded failure"
+        }
+        counts["\(area) · \(reason)", default: 0] += 1
+    }
+}
+
 nonisolated struct PaceUsageSnapshot {
+    var findings = PaceAuditFindings()
     var rows: [PaceSubsystemUsageStats] = []
     var turnCount = 0
     var toolCount = 0
@@ -281,9 +341,13 @@ nonisolated struct PaceUsageSnapshot {
                 guard let entry = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
                     let timestamp = entry["at"] as? String,
                     let date = try? (timestamp.contains(".") ? fractional : seconds).parse(timestamp),
-                    date >= cutoff, date <= now, let subsystem = entry["subsystem"] as? String,
-                    let operation = entry["operation"] as? String
-                else { continue }
+                    let subsystem = entry["subsystem"] as? String, !subsystem.isEmpty,
+                    let operation = entry["operation"] as? String, !operation.isEmpty
+                else {
+                    findings.unreadable += 1
+                    continue
+                }
+                guard date >= cutoff, date <= now else { continue }
                 let target = entry["target"] as? String ?? ""
                 let outcome = entry["outcome"] as? String ?? ""
                 let recordedDuration = entry["durationMilliseconds"] as? Int
@@ -294,6 +358,9 @@ nonisolated struct PaceUsageSnapshot {
                     || (subsystem == "mcp" && operation == "tools/call")
                 let duration = recordedDuration == 0 && !timedZero ? nil : recordedDuration
                 let failed = PaceAPIAuditEntry.isRecordedFailure(outcome)
+                findings.observe(
+                    subsystem: subsystem, operation: operation, outcome: outcome, failed: failed,
+                    linked: !(entry["turnId"] as? String ?? "").isEmpty)
                 if let turn = entry["turnId"] as? String, !turn.isEmpty { turns.insert(turn) }
                 let dispatch = subsystem == "workflow" && operation == "dispatch" && outcome == "dispatched"
                 groups[Group(subsystem: subsystem, target: target), default: Samples()].record(
