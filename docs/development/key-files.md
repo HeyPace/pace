@@ -278,10 +278,11 @@ This is the per-file reference for Pace's source, scripts, and bundled resources
 | `PaceActionExecutorCoordinateConversion.swift` | ~65 | Screenshot-pixel → CG-global coordinate conversion (Wave 6a precedent). |
 | `PaceActionResultCenter.swift` | ~126 | UI-friendly action run records with typed target-resolution state, human summaries and separate opt-in diagnostics; mixed results retain earlier completed-action receipts. |
 | `PaceToolCallDebugLog.swift` | ~190 | Plain DTO (`PaceToolCallDebugRecord`) for the Agent admin raw trace view. Captures, per turn: transcript, routing lane (fast path / text-only / planner), which planner produced the audio (incl. speculative-race lite-won-with-no-screen), screen element count, the planner's RAW output (pre-strip), parsed tool calls, and dispatch outcome — so a turn that *spoke* but *did nothing* becomes legible. CompanionManager owns the capped list (`recentToolCallDebugRecords`, newest first, ≤25, session-only); captures are written at the fast-path, text-only, and agent-loop-post-execution sites. |
-| `PaceAgentAdminView.swift` | ~450 | Native trace console, reliability overview, evals and local learning controls. |
+| `PaceAgentAdminView.swift` | ~490 | Native trace console, reliability overview, evals and local learning controls. |
 | `PaceAgentLab.swift` | ~110 | Timed spans, native contract checks and cancellation simulation. |
+| `PaceLaunchLearning.swift` | ~145 | Learn bounded app and site launch patterns from slow successful requests and withdraw failed shortcuts. |
 | `PaceSearchExperiment.swift` | ~95 | Local paired Power search ranking, opt-in evidence and rollback. |
-| `leanring-buddyTests/PaceAgentAdminTests.swift` | ~230 | Exercise measurements, policy checks, ranking, persistence and rendering. |
+| `leanring-buddyTests/PaceAgentAdminTests.swift` | ~310 | Exercise measurements, policy checks, ranking, persistence and rendering. |
 | `scripts/run-fork.sh` | ~25 | Prepare and open an ad-hoc signed local build without installing it. |
 | `PaceDebugSettingsTab.swift` | ~210 | Agent admin raw trace view. Renders `recentToolCallDebugRecords` as per-turn cards (lane badge, routing, planner path, element count, what-you-heard-vs-screen, raw planner output, parsed tool calls, dispatch). Read-only diagnostics; a Clear button calls `CompanionManager.clearToolCallDebugRecords()`. |
 | `PaceToolPreflight.swift` | ~230 | Pure preflight checks for local tool plans. Reports disabled actions, missing Accessibility/Calendar/Reminders permissions, Automation prompt warnings, and missing configured MCP server names before approval/execution. |
