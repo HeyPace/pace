@@ -39,6 +39,20 @@ Speech recognition, local voices, conversation storage, and meeting-note synthes
 [Source and test traces for 0.3.21](docs/knowledge/learnings/runtime-traces.md)
 · [How Pace calls Codex and APIs](docs/knowledge/learnings/planner-transports.md)
 
+## Fork Pace and try the agent lab
+
+On an Apple Silicon Mac with macOS 26 or later, full Xcode and the Metal Toolchain, fork this repository and run these commands. Replace YOUR-ACCOUNT with your GitHub username.
+
+```sh
+git clone https://github.com/YOUR-ACCOUNT/pace.git
+cd pace
+bash scripts/run-fork.sh
+```
+
+The first build downloads Swift packages. This builds an ad-hoc signed copy in a temporary directory with public updates disabled. It does not replace an installed Pace. Copies share the same app identity and local data, so use a separate macOS account for an isolated profile. Ad-hoc builds may need fresh macOS permissions after rebuilding.
+
+Open **Settings → Agent admin → Evals**, select **Run checks**, then move the stop time between the two actions. No planner account, microphone, screen access or paid signing certificate is needed for those exercises. See [Agent admin](docs/product/capabilities.md#agent-admin) for the measurement and learning controls.
+
 ## Build and test
 
 Open the Xcode project on macOS, select the `leanring-buddy` scheme, and run it from Xcode. The repository provides isolated tests and a latency report for your own sessions.

@@ -15,7 +15,7 @@ struct PaceEssentialsSettingsView: View {
 
     private static let advancedDestinations = PaceCommandCenterDestination.allCases.filter {
         !PaceCommandCenterDestination.everydayDestinations.contains($0) && !privacyDestinations.contains($0)
-            && ![.planner, .voice, .about, .doctor].contains($0)
+            && ![.planner, .voice, .about, .doctor, .debug].contains($0)
     }
 
     private enum Appearance {
@@ -78,6 +78,10 @@ struct PaceEssentialsSettingsView: View {
             Text("Settings")
                 .font(.system(size: 21, weight: .semibold))
             Spacer()
+            paceSettingsButton("Agent admin", systemName: "waveform.path.ecg") {
+                onSelectDestination(.debug)
+            }
+            .accessibilityIdentifier("pace.settings.agent-admin")
             Text("pace")
                 .font(.system(size: 19, weight: .semibold))
                 .tracking(-0.6)

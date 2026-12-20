@@ -1,18 +1,7 @@
-//
-//  PaceDebugSettingsTab.swift
-//  leanring-buddy
-//
-//  Settings → Debug tab. Renders the per-turn tool-call captures from
-//  `CompanionManager.recentToolCallDebugRecords` so a command that spoke
-//  something and did nothing becomes legible: which lane handled it, which
-//  planner produced the audio, the RAW planner output, what parsed, and what
-//  dispatched. Read-only diagnostics — session-only, never persisted.
-//
-
 import AppKit
 import SwiftUI
 
-struct PaceDebugSettingsTab: View {
+struct PaceRawTraceList: View {
     @ObservedObject var companionManager: CompanionManager
 
     private static let timeFormatter: DateFormatter = {
@@ -27,15 +16,19 @@ struct PaceDebugSettingsTab: View {
                 Text("tool calls")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(DS.Colors.textSecondary)
-                Text("Every recent voice or chat turn — the exact transcript, how it routed, per-turn latency, the planner's raw output, what parsed into tool calls, and what dispatch did. This is the place to see why a command that spoke something didn't act. Newest first.")
-                    .font(.system(size: 12))
-                    .foregroundColor(DS.Colors.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Persisted to ~/Library/Application Support/Pace/tool-call-traces.jsonl (last 500 turns, including the exact planner prompt) for offline inspection.")
-                    .font(.system(size: 11))
-                    .foregroundColor(DS.Colors.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
+                Text(
+                    "Captured voice and chat turns — the exact transcript, how it routed, per-turn latency, the planner's raw output, what parsed into tool calls, and what dispatch did. This is the place to see why a command that spoke something didn't act. Newest first."
+                )
+                .font(.system(size: 12))
+                .foregroundColor(DS.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Persisted to ~/Library/Application Support/Pace/tool-call-traces.jsonl (last 500 turns, including the exact planner prompt) for offline inspection."
+                )
+                .font(.system(size: 11))
+                .foregroundColor(DS.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
 
                 if !companionManager.recentToolCallDebugRecords.isEmpty {
                     paceSettingsButton("clear", systemName: "xmark.circle") {
