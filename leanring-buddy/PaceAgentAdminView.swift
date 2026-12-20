@@ -79,6 +79,7 @@ struct PaceDebugSettingsTab: View {
 
     private var routeMetrics: some View {
         let records = companionManager.recentToolCallDebugRecords
+        let screenCount = records.filter { ($0.screenElementCount ?? 0) > 0 }.count
         return VStack(alignment: .leading, spacing: 12) {
             Text("Recent voice and chat routes").font(.headline)
             Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 9) {
@@ -104,7 +105,7 @@ struct PaceDebugSettingsTab: View {
                 }
             }.monospacedDigit()
             Text(
-                "Up to 25 recent routing records across launches. Timing covers planner response only. \(records.filter{($0.screenElementCount ?? 0)>0}.count) records include screen elements."
+                "Up to 25 recent routing records across launches. Timing covers planner response only. Screen elements appear in \(screenCount) of \(records.count) records."
             ).adminHint()
         }.adminPanel()
     }
@@ -120,7 +121,7 @@ struct PaceDebugSettingsTab: View {
         }
     }
 
-    @ViewBuilder private func health(_ snapshot: PaceUsageSnapshot) -> some View {
+    @ViewBuilder func health(_ snapshot: PaceUsageSnapshot) -> some View {
         HStack(spacing: 28) {
             PaceAdminMetric(title: "Tracked turns", value: snapshot.turnCount.formatted())
             PaceAdminMetric(title: "Audit events", value: snapshot.eventCount.formatted())
