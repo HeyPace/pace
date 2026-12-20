@@ -12,6 +12,7 @@ struct PaceDebugSettingsTab: View {
     @State private var stop = 240.0
     @State private var ignore = false
     @State private var reveal = false
+    @ObservedObject private var launches = PaceLaunchLearning.shared
     @ObservedObject private var experiment = PaceSearchExperiment.shared
 
     init(
@@ -240,6 +241,45 @@ struct PaceDebugSettingsTab: View {
     }
 
     @ViewBuilder private var learning: some View {
+        launchControls
+        powerLearning
+    }
+
+    @ViewBuilder var launchControls: some View {
+        let learning = launches.evidence
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle("Learn launch shortcuts", isOn: Binding(get: { learning.enabled }, set: launches.setEnabled))
+                .toggleStyle(.switch).pointerCursor().font(.headline)
+            Text(
+                "When a planner takes at least 2 seconds and opens the expected app or site, Pace remembers the phrasing. Only built-in names qualify. A failed or denied shortcut removes the pattern."
+            ).adminHint()
+            HStack(spacing: 24) {
+                PaceAdminMetric(title: "Patterns", value: String(learning.patterns.count))
+                PaceAdminMetric(title: "Local launches", value: String(learning.hits))
+                PaceAdminMetric(title: "Withdrawn", value: String(learning.withdrawals))
+            }
+            if !learning.patterns.isEmpty {
+                DisclosureGroup("Saved phrasing") {
+                    ForEach(learning.patterns, id: \.phrase) { pattern in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(pattern.phrase)
+                            Text(
+                                "Original planner · \(pattern.plannerMilliseconds.formatted()) ms    Local launches · \(pattern.successes)"
+                            ).adminHint()
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }.pointerCursor()
+            }
+            Text(
+                "Up to 32 patterns stay on this Mac. They contain a placeholder instead of the destination. Turning this off pauses learning and use."
+            ).adminHint()
+            paceSettingsButton("Clear launch patterns and switch off", systemName: "arrow.counterclockwise") {
+                launches.reset()
+            }
+        }.adminPanel()
+    }
+
+    @ViewBuilder private var powerLearning: some View {
         let state = experiment.evidence
         HStack {
             Text("Power search").font(.title2.bold())

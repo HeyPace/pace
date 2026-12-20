@@ -285,7 +285,8 @@ extension PaceActionExecutor {
         let didOpen = NSWorkspace.shared.open(url)
         return PaceActionExecutionObservation(
             toolName: "open_url",
-            summary: didOpen ? "Opened URL: \(url.absoluteString)" : "Failed to open URL: \(url.absoluteString)"
+            summary: didOpen ? "Opened URL: \(url.absoluteString)" : "Failed to open URL: \(url.absoluteString)",
+            didOpenURL: didOpen
         )
     }
 

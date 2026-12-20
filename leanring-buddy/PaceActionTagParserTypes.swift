@@ -178,6 +178,7 @@ nonisolated struct PaceActionExecutionObservation {
     }
     let didDispatchCoordinateClick: Bool
     let confirmedAction: Bool
+    let didOpenURL: Bool
     /// Non-nil only on an all-fail click, to request Set-of-Mark recovery.
     var setOfMarkRecovery: PaceSetOfMarkRecoveryRequest?
 
@@ -190,8 +191,10 @@ nonisolated struct PaceActionExecutionObservation {
         setOfMarkRecovery: PaceSetOfMarkRecoveryRequest? = nil,
         terminalReason: TerminalReason? = nil,
         didDispatchCoordinateClick: Bool = false,
-        confirmedAction: Bool = false
+        confirmedAction: Bool = false,
+        didOpenURL: Bool = false
     ) {
+        self.didOpenURL = didOpenURL
         self.didDispatchCoordinateClick = didDispatchCoordinateClick
         self.confirmedAction = confirmedAction
         self.toolName = toolName
@@ -1430,6 +1433,11 @@ nonisolated enum PaceFastActionCommandParser {
         "stackoverflow": "https://stackoverflow.com",
         "product hunt": "https://producthunt.com",
     ]
+
+    static func knownLaunch(_ name: String) -> PaceFastActionParseResult? {
+        guard knownWebsiteAliases[name] != nil || knownApplicationAliases[name] != nil else { return nil }
+        return parse(transcript: "open " + name)
+    }
 
     // Keep conversational phrasing local only for complete, allowlisted site names.
     // Partial speech, arbitrary domains and unrelated action parsers keep their original rules.
