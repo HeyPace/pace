@@ -22,9 +22,42 @@ final class PaceGlimmerPlanner: BuddyPlannerClient {
         defer { runtime.endRequest() }
         let client = try await runtime.client(actions: usesStructuredActionOutput)
         try Task.checkCancellation()
+        if usesStructuredActionOutput {
+            let startedAt = Date()
+            for attempt in 1...2 {
+                try Task.checkCancellation()
+                let instructions =
+                    attempt == 1
+                    ? systemPrompt
+                    : systemPrompt + "\nFor one action use payload.name and payload.args with exact keys."
+                let result = try await client.generateResponseStreaming(
+                    images: [], systemPrompt: instructions, conversationHistory: conversationHistory,
+                    userPrompt: userPrompt, onTextChunk: { _ in })
+                try Task.checkCancellation()
+                guard Self.canDeliverStructuredResponse(result.text) else { continue }
+                onTextChunk(result.text)
+                return (result.text, Date().timeIntervalSince(startedAt))
+            }
+            throw InvalidPlan()
+        }
         return try await client.generateResponseStreaming(
             images: [], systemPrompt: systemPrompt, conversationHistory: conversationHistory,
             userPrompt: userPrompt, onTextChunk: onTextChunk)
+    }
+
+    static func canDeliverStructuredResponse(_ text: String) -> Bool {
+        guard let envelope = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+            let intent = envelope["intent"] as? String, envelope["spokenText"] is String
+        else { return false }
+        switch intent {
+        case "action": return !PaceActionTagParser.parseActions(from: text).actions.isEmpty
+        case "answer", "dictate", "edit", "clarify", "refuse": return true
+        default: return false
+        }
+    }
+
+    private struct InvalidPlan: LocalizedError {
+        var errorDescription: String? { "Glimmer could not produce a valid plan. No action was taken." }
     }
 }
 

@@ -24,6 +24,17 @@ final class PaceGlimmerTests: XCTestCase {
             canRunDirectSpawnTurn: false, everydaySystemPrompt: "", everydayQuestion: .init(currentQuestion: question))
     }
 
+    func testRejectsUnusableActionBeforeDelivery() {
+        let plan = #"""
+            {"spokenText":"","intent":"action","payload":{"name":"App.launch","args":{"app":"Music"}}}
+            """#
+        XCTAssertTrue(PaceGlimmerPlanner.canDeliverStructuredResponse(plan))
+        let malformed = plan.replacingOccurrences(of: "args", with: "args {")
+        XCTAssertFalse(PaceGlimmerPlanner.canDeliverStructuredResponse(malformed))
+        XCTAssertFalse(PaceGlimmerPlanner.canDeliverStructuredResponse("{}"))
+        XCTAssertFalse(PaceGlimmerPlanner.canDeliverStructuredResponse("open music"))
+    }
+
     func testLocalAnswerBoundary() throws {
         let planner = try XCTUnwrap(routed("Capital of Portugal?") as? PaceBoundedTextAnswerPlanner)
         XCTAssertTrue(planner.displayName.contains("Glimmer"))
