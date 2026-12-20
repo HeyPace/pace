@@ -4,7 +4,9 @@ Trace a Pace feature from something you can try in the app to the code that
 implements it. Use the [capability guide](../../product/capabilities.md) for
 release availability, setup, and example prompts.
 
-Start with the [Pace 0.3.21 runtime traces](runtime-traces.md) for call paths,
+Start with the [Agent Lab](agent-lab.md) to break and repair a simulated turn, then test the same boundary in Swift.
+
+Use the [Pace 0.3.21 runtime traces](runtime-traces.md) for call paths,
 wire types, cancellation races, recovery, and the exact Swift test suites.
 See [how Pace calls Codex and APIs](planner-transports.md) for process
 arguments, HTTP payloads, credentials, and provider-specific completion rules.

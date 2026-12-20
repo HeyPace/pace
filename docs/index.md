@@ -110,6 +110,7 @@ Releasing and running Pace.
 
 Durable learnings and competitive context.
 
+- [Agent Lab](knowledge/learnings/agent-lab.md) — offline experiments in latency, permissions, cancellation and evaluation.
 - [Learning roadmap](knowledge/learnings/README.md) — run a small task, then
   trace the code behind voice, Powers, diagrams, coding sessions, and meeting notes.
 - [Competitive snapshots](knowledge/competitive/steal-catalog.md) — competitive snapshots

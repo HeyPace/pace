@@ -8,6 +8,8 @@
 
 Pace is a macOS menu-bar voice agent. It lives entirely in the menu-bar/notch surface (no dock icon, no main window). Hold Right Option, speak, and Pace transcribes on-device, optionally reads the screen with a local VLM, plans with the selected reasoner, streams TTS, and (with `EnableActions=true`) executes approved macOS actions. Audio, transcription, speech, and storage remain on-device. Planning can use an explicitly selected and consented Codex/cloud backend; off-device turns must be disclosed and audited. The owner prioritizes a usable agent over requiring local planning.
 
+Pace also serves as a hands-on [agent engineering sandbox](docs/knowledge/learnings/agent-lab.md). Keep experiments reproducible with synthetic inputs. Isolate injected failures from the shipping runtime and distinguish simulated traces from measured behavior.
+
 ## Critical constraints (read first)
 
 - **Cloud planning is opt-in.** Use the selected consented planner for general reasoning and reusable-work authoring. Keep local audio/STT/TTS/storage and privacy-pinned meeting-note synthesis local. Any off-device planner tier (CLI bridge, Direct API, CLI direct-spawn) tints the capsule amber, writes an audit-log entry, and fails loud. Screen context requires Read My Screen. See `docs/architecture/systems.md`.
