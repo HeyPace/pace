@@ -363,8 +363,9 @@ nonisolated struct PaceUsageSnapshot {
                     linked: !(entry["turnId"] as? String ?? "").isEmpty)
                 if let turn = entry["turnId"] as? String, !turn.isEmpty { turns.insert(turn) }
                 let dispatch = subsystem == "workflow" && operation == "dispatch" && outcome == "dispatched"
+                let interruptedTiming = subsystem == "timing" && operation == "turn_summary" && outcome != "completed"
                 groups[Group(subsystem: subsystem, target: target), default: Samples()].record(
-                    duration: dispatch ? nil : duration, failed: failed)
+                    duration: dispatch || interruptedTiming ? nil : duration, failed: failed)
                 if dispatch, !target.isEmpty { dispatches[target, default: 0] += 1 }
                 let power: String?
                 if subsystem == "mcp", operation == "tools/call", !target.isEmpty {
