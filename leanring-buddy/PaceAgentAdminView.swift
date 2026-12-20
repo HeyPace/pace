@@ -207,9 +207,9 @@ struct PaceDebugSettingsTab: View {
             Divider()
             Text("Logging gaps").font(.headline)
             Text(
-                "\(findings.unlinkedFailures) failures without a turn ID · \(findings.missingOutcome) events without an outcome"
+                "Failures without a turn ID · \(findings.unlinkedFailures)    Missing outcomes · \(findings.missingOutcome)"
             )
-            Text("\(findings.unreadable) unreadable rows across both retained files, including outside this window.")
+            Text("Unreadable rows across retained files (all dates) · \(findings.unreadable)")
                 .adminHint()
         }.adminPanel()
     }

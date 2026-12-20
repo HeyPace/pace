@@ -1174,6 +1174,8 @@ extension CompanionManager {
         scrollTargetWindowNumber: Int? = nil
     ) {
         let turnLease = turnLeaseRegistry.currentLease
+        // A speculative partial has no accepted turn yet. Its completion must not close the final request.
+        let timing = acceptedTurnIdentifier == nil ? nil : PaceLatencyBudget.shared.currentTurn
         let spokenText = fastActionParseResult.spokenText
         currentTurnHUDState = .acting(fastActionParseResult.executionPlan.approvalSummary)
         responseOverlayManager.showOverlayAndBeginStreaming()
@@ -1236,8 +1238,10 @@ extension CompanionManager {
                                 userFacingSummary: "The window changed. Which pane should I scroll?")
                         ]
                     } else {
+                        timing?.mark(.toolExecStart)
                         toolObservations = await actionExecutor.executeActionPlan(
                             fastActionParseResult.executionPlan, screenCaptures: [])
+                        timing?.mark(.toolExecComplete)
                     }
                     guard isActiveTurn(turnLease) else { return }
                     confirmedSingleAction = PaceCompletedTurnCounter.isConfirmedSingleAction(
@@ -1341,6 +1345,9 @@ extension CompanionManager {
 
             responseOverlayManager.finishStreaming()
             voiceState = .idle
+            if let timing, timing === PaceLatencyBudget.shared.currentTurn {
+                PaceLatencyBudget.shared.finishTurn()
+            }
             if self.currentTurnHUDState.status == .acting {
                 self.currentTurnHUDState = .done("local action finished")
             }
