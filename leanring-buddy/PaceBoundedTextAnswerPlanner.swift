@@ -96,6 +96,7 @@ extension BuddyPlannerClientFactory {
         canRunDirectSpawnTurn: Bool,
         everydaySystemPrompt: String,
         everydayQuestion: PaceEverydayQuestion? = nil,
+        glimmerPreview: PaceGlimmerVoicePreview? = nil,
         fastEverydayAnswersEnabled: Bool = false,
         answerConnection: PaceCodexAnswerConnection? = nil
     ) -> any BuddyPlannerClient {
@@ -104,7 +105,7 @@ extension BuddyPlannerClientFactory {
             let everydayQuestion, PaceGlimmerEverydayClient.accepts(everydayQuestion.currentQuestion)
         {
             return PaceBoundedTextAnswerPlanner(
-                everydayClient: PaceGlimmerEverydayClient(), question: everydayQuestion,
+                everydayClient: PaceGlimmerEverydayClient(voicePreview: glimmerPreview), question: everydayQuestion,
                 selectedPlanner: glimmer,
                 recordDecision: { reason in
                     PaceAPIAuditLog.shared.record(

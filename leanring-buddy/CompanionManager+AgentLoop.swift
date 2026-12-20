@@ -239,10 +239,12 @@ extension CompanionManager {
     func handleChitchatFastPath(
         transcript: String,
         screenSuggestionContext: PaceScreenSuggestionRequestContext? = nil,
-        purpose: PaceTextAnswerPurpose = .selectedPlanner
+        purpose: PaceTextAnswerPurpose = .selectedPlanner,
+        glimmerPreview: PaceGlimmerVoicePreview? = nil
     ) {
         handleTextOnlyPlannerFastPath(
-            transcript: transcript, screenSuggestionContext: screenSuggestionContext, purpose: purpose)
+            transcript: transcript, screenSuggestionContext: screenSuggestionContext, purpose: purpose,
+            glimmerPreview: glimmerPreview)
     }
 
     func prewarmTextOnlyPlannerInBackgroundIfNeeded() {
@@ -675,7 +677,8 @@ extension CompanionManager {
     func handleTextOnlyPlannerFastPath(
         transcript: String,
         screenSuggestionContext: PaceScreenSuggestionRequestContext? = nil,
-        purpose: PaceTextAnswerPurpose = .selectedPlanner
+        purpose: PaceTextAnswerPurpose = .selectedPlanner,
+        glimmerPreview: PaceGlimmerVoicePreview? = nil
     ) {
         let turnLease = turnLeaseRegistry.currentLease
         currentTurnHUDState = .understanding("answering without screen")
@@ -744,6 +747,7 @@ extension CompanionManager {
                     canRunDirectSpawnTurn: PaceCloudBridgeConsent.canRunDirectSpawnTurn(now: Date()),
                     everydaySystemPrompt: everydaySystemPromptForTurn,
                     everydayQuestion: PaceEverydayQuestion(currentQuestion: transcript),
+                    glimmerPreview: glimmerPreview,
                     fastEverydayAnswersEnabled: fastEverydayAnswersEnabled,
                     answerConnection: screenSuggestionContext == nil ? .shared : nil)
                 plannerForTextOnlyTurn.resetForNewTurn()
@@ -1476,7 +1480,8 @@ extension CompanionManager {
         transcript: String, continuingAcceptedRequest: Bool = false, skillRun: ActiveSkillRun? = nil,
         screenSuggestionContext: PaceScreenSuggestionRequestContext? = nil,
         allowsPermissionPrompt: Bool = false, voiceThreadRootID: String? = nil,
-        catalogSelection: PaceChatPowerCatalog.Selection? = nil
+        catalogSelection: PaceChatPowerCatalog.Selection? = nil,
+        glimmerPreview: PaceGlimmerVoicePreview? = nil
     ) {
         let capturedScreenSuggestionContext = continuingAcceptedRequest ? nil : screenSuggestionContext
         cancelActiveTurnTasks(preservingConversationRequest: continuingAcceptedRequest)
@@ -1497,7 +1502,8 @@ extension CompanionManager {
                 transcript: transcript,
                 turnLease: turnLease,
                 screenSuggestionContext: screenSuggestionContextForRequest,
-                allowsPermissionPrompt: allowsPermissionPrompt, catalogSelection: catalogSelection
+                allowsPermissionPrompt: allowsPermissionPrompt, catalogSelection: catalogSelection,
+                glimmerPreview: glimmerPreview
             )
         }
     }
@@ -1616,7 +1622,8 @@ extension CompanionManager {
         transcript: String,
         turnLease: PaceTurnLease,
         screenSuggestionContext: PaceScreenSuggestionRequestContext? = nil,
-        allowsPermissionPrompt: Bool = false, catalogSelection: PaceChatPowerCatalog.Selection? = nil
+        allowsPermissionPrompt: Bool = false, catalogSelection: PaceChatPowerCatalog.Selection? = nil,
+        glimmerPreview: PaceGlimmerVoicePreview? = nil
     ) async {
         guard validateScreenSuggestionRequestForPlanner(screenSuggestionContext, turnLease: turnLease) else { return }
         if catalogSelection == nil, await handleSpokenPowerRecoveryIfNeeded(transcript) { return }
@@ -2306,7 +2313,7 @@ extension CompanionManager {
             )
             handleChitchatFastPath(
                 transcript: transcript, screenSuggestionContext: screenSuggestionContext,
-                purpose: classifiedTextAnswerPurpose)
+                purpose: classifiedTextAnswerPurpose, glimmerPreview: glimmerPreview)
             return
         }
         if initialInspectionPlan == nil && !requestsInteractiveDiagram && !requestsGeneratedImage
@@ -2317,7 +2324,7 @@ extension CompanionManager {
             )
             handleTextOnlyPlannerFastPath(
                 transcript: transcript, screenSuggestionContext: screenSuggestionContext,
-                purpose: classifiedTextAnswerPurpose)
+                purpose: classifiedTextAnswerPurpose, glimmerPreview: glimmerPreview)
             return
         }
         // Fast local-action path is skipped for research turns —

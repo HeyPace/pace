@@ -7,6 +7,7 @@ import XCTest
 final class PaceGlimmerTests: XCTestCase {
     func testUsesOnlyLocalModelAndLoopback() {
         let arguments = PaceGlimmerRuntime.arguments(port: 55221, alias: "test")
+        XCTAssertTrue(arguments.contains("--swa-full"))
         XCTAssertTrue(arguments.contains("--offline"))
         XCTAssertTrue(arguments.contains("--no-webui"))
         XCTAssertTrue(arguments.contains("127.0.0.1"))
@@ -16,12 +17,14 @@ final class PaceGlimmerTests: XCTestCase {
     }
 
     private func routed(
-        _ question: String, actions: Bool = false, purpose: PaceTextAnswerPurpose = .boundedEverydayAnswer
+        _ question: String, actions: Bool = false, purpose: PaceTextAnswerPurpose = .boundedEverydayAnswer,
+        preview: PaceGlimmerVoicePreview? = nil
     ) -> any BuddyPlannerClient {
         BuddyPlannerClientFactory.makeTextAnswerPlanner(
             purpose: purpose, selectedPlanner: PaceGlimmerPlanner(actions: actions),
             tier: .museGlimmer, upstream: .codex, hasAcceptedDirectSpawnConsent: false,
-            canRunDirectSpawnTurn: false, everydaySystemPrompt: "", everydayQuestion: .init(currentQuestion: question))
+            canRunDirectSpawnTurn: false, everydaySystemPrompt: "", everydayQuestion: .init(currentQuestion: question),
+            glimmerPreview: preview)
     }
 
     func testGlimmerConstrainsPayloadKeysOnly() throws {
@@ -115,6 +118,46 @@ final class PaceGlimmerTests: XCTestCase {
         }
     }
 
+    func testVoicePreviewRequiresExactConfirmedQuestionAndIsSingleUse() async throws {
+        let question = "What is the capital of France?"
+        var generations = 0
+        let preview = PaceGlimmerVoicePreview { _ in
+            generations += 1
+            return "Paris"
+        }
+        preview.update(question)
+        try await Task.sleep(for: .milliseconds(180))
+        let early = try await preview.take(question)
+        XCTAssertNil(early)
+        XCTAssertNotNil(preview.confirm(question))
+        let answer = try await preview.take(question)
+        XCTAssertEqual(answer, "Paris")
+        let replay = try await preview.take(question)
+        XCTAssertNil(replay)
+        XCTAssertEqual(generations, 1)
+    }
+
+    func testVoicePreviewRejectsEditsAndIneligibleTurns() async throws {
+        let question = "What is the capital of France?"
+        var generated: [String] = []
+        let preview = PaceGlimmerVoicePreview { text in
+            generated.append(text)
+            return "Paris"
+        }
+        preview.update(question)
+        try await Task.sleep(for: .milliseconds(180))
+        XCTAssertNil(preview.confirm("What is the capital of Italy?"))
+        let stale = try await preview.take(question)
+        XCTAssertNil(stale)
+        preview.update(question)
+        preview.update("Open Music now")
+        try await Task.sleep(for: .milliseconds(180))
+        XCTAssertEqual(generated, [question])
+        preview.update("What is on my screen?")
+        try await Task.sleep(for: .milliseconds(180))
+        XCTAssertEqual(generated, [question])
+    }
+
     func testLiveDirectAnswersAndPressureWhenRequested() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["PACE_TEST_GLIMMER"] == "1")
         let runtime = PaceGlimmerRuntime.shared
@@ -122,8 +165,12 @@ final class PaceGlimmerTests: XCTestCase {
             runtime.handlePressure(.normal)
             runtime.stop()
         }
+        let startup = Date()
         runtime.preload()
         XCTAssertTrue(runtime.isRunning)
+        let prepared = await runtime.waitForPreparation()
+        XCTAssertTrue(prepared)
+        print("Glimmer prepared", Date().timeIntervalSince(startup))
         for (question, expected) in [
             ("Capital of Italy?", "rome"), ("Capital of France?", "paris"), ("What is 17 times 9?", "153"),
             ("What is the largest ocean?", "pacific"), ("Which planet is called the Red Planet?", "mars"),
@@ -139,6 +186,22 @@ final class PaceGlimmerTests: XCTestCase {
             XCTAssertEqual(planner.lastAnswerSource, .everyday)
             XCTAssertEqual(chunks, [result.text])
             XCTAssertTrue(result.text.lowercased().split { !$0.isLetter && !$0.isNumber }.contains(Substring(expected)))
+        }
+        for country in ["France", "Portugal", "Italy"] {
+            let question = "What is the capital of " + country + "?"
+            let preview = PaceGlimmerVoicePreview()
+            let began = Date()
+            preview.update(question)
+            try await Task.sleep(for: .milliseconds(450))
+            let final = Date()
+            let confirmed = try XCTUnwrap(preview.confirm(question))
+            let planner = try XCTUnwrap(routed(question, preview: confirmed) as? PaceBoundedTextAnswerPlanner)
+            let result = try await planner.generateResponseStreaming(
+                images: [], systemPrompt: "", conversationHistory: [], userPrompt: question, onTextChunk: { _ in })
+            print("Glimmer overlap", Date().timeIntervalSince(final), Date().timeIntervalSince(began), result.text)
+            XCTAssertEqual(planner.lastAnswerSource, .everyday)
+            let expected = ["France": "paris", "Portugal": "lisbon", "Italy": "rome"]
+            XCTAssertTrue(result.text.lowercased().contains(try XCTUnwrap(expected[country])))
         }
         runtime.handlePressure(.warning)
         XCTAssertFalse(runtime.isRunning)

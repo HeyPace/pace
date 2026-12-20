@@ -127,6 +127,9 @@ final class PaceGlimmerRuntime {
 
     private var instance: Instance?
     private var activeRequests = 0
+    private var preparation: Task<Bool, Never>?
+    private var lastActivity: ContinuousClock.Instant?
+    fileprivate var processID: String? { instance?.alias }
     private var underPressure = false
     private var criticalPressureGeneration = 0
     private let pressureFailure = RuntimeFailure(
@@ -147,10 +150,32 @@ final class PaceGlimmerRuntime {
     func preload() {
         let environment = ProcessInfo.processInfo.environment
         guard environment["XCTestConfigurationFilePath"] == nil || environment["PACE_TEST_GLIMMER"] == "1",
-            !underPressure, !isRunning, Self.setupIssue == nil
+            !underPressure, activeRequests == 0, Self.setupIssue == nil
         else { return }
-        stop()
-        _ = try? launch()
+        if isRunning {
+            if let lastActivity, lastActivity.duration(to: .now) < .seconds(170) { return }
+        } else {
+            stop()
+            guard (try? launch()) != nil else { return }
+        }
+        guard preparation == nil else { return }
+        let expectedProcess = processID
+        preparation = Task { [weak self] in
+            guard let self, !Task.isCancelled, self.processID == expectedProcess else { return false }
+            defer { if self.processID == expectedProcess { self.preparation = nil } }
+            guard self.activeRequests == 0, !self.underPressure else { return false }
+            do {
+                _ = try await self.directAnswer("", preparing: true)
+                self.lastActivity = .now
+                return true
+            } catch {
+                return false
+            }
+        }
+    }
+
+    func waitForPreparation() async -> Bool {
+        await preparation?.value ?? false
     }
 
     func handlePressure(_ event: DispatchSource.MemoryPressureEvent) {
@@ -163,9 +188,17 @@ final class PaceGlimmerRuntime {
         try Task.checkCancellation()
         guard !underPressure else { throw pressureFailure }
         let generation = criticalPressureGeneration
+        if let preparation {
+            let expectedProcess = processID
+            _ = await preparation.value
+            try Task.checkCancellation()
+            guard generation == criticalPressureGeneration, !underPressure else { throw pressureFailure }
+            guard expectedProcess == processID else { throw CancellationError() }
+        }
         activeRequests += 1
         defer {
             activeRequests -= 1
+            if isRunning { lastActivity = .now }
             if activeRequests == 0 && underPressure { stop() }
         }
         do {
@@ -181,6 +214,9 @@ final class PaceGlimmerRuntime {
     }
 
     func stop() {
+        preparation?.cancel()
+        preparation = nil
+        lastActivity = nil
         guard let instance else { return }
         self.instance = nil
         instance.session.invalidateAndCancel()
@@ -192,7 +228,7 @@ final class PaceGlimmerRuntime {
             "--offline", "--no-webui", "--host", "127.0.0.1", "--port", String(port),
             "--model", modelURL.path, "--alias", alias, "--ctx-size", "16384",
             "--parallel", "1", "--reasoning-effort", "low", "--reasoning-budget", "0",
-            "--sleep-idle-seconds", "180",
+            "--swa-full", "--sleep-idle-seconds", "180",
         ]
     }
 
@@ -231,7 +267,7 @@ final class PaceGlimmerRuntime {
             glimmerAuthorization: running.authorization)
     }
 
-    fileprivate func directAnswer(_ question: String) async throws -> String {
+    fileprivate func directAnswer(_ question: String, preparing: Bool = false) async throws -> String {
         let running = try await readyInstance()
         func post(_ path: String, body: [String: Any]) async throws -> [String: Any] {
             try Task.checkCancellation()
@@ -266,9 +302,10 @@ final class PaceGlimmerRuntime {
         let result = try await post(
             "completion",
             body: [
-                "prompt": prompt + " to=user<|message|>", "temperature": 0, "n_predict": 80,
+                "prompt": prompt + " to=user<|message|>", "temperature": 0, "n_predict": preparing ? 1 : 80,
                 "stream": false, "cache_prompt": true, "stop": ["<|eot|>", "<|eom|>", "<|start|>"],
             ])
+        if preparing { return "" }
         return try PaceGlimmerEverydayClient.validated(result)
     }
 
@@ -309,6 +346,8 @@ final class PaceGlimmerRuntime {
 
 @MainActor
 struct PaceGlimmerEverydayClient: PaceEverydayAnswerClient {
+    var voicePreview: PaceGlimmerVoicePreview? = nil
+
     static let instructions =
         "You are Pace, a concise voice assistant. Answer in one short sentence. "
         + PaceBoundedTextAnswerPlanner.answerInstructions
@@ -331,9 +370,87 @@ struct PaceGlimmerEverydayClient: PaceEverydayAnswerClient {
 
     func answer(_ question: PaceEverydayQuestion) async throws -> String {
         guard Self.accepts(question.currentQuestion) else { throw PaceEverydayAnswerError.invalidResponse }
+        if let prepared = try await voicePreview?.take(question.currentQuestion) { return prepared }
         let runtime = PaceGlimmerRuntime.shared
         return try await runtime.withRequest {
             try await runtime.directAnswer(question.currentQuestion)
         }
+    }
+}
+
+/// Owned by one push-to-talk capture. No partial answer reaches speech, history or actions.
+@MainActor
+final class PaceGlimmerVoicePreview {
+    private var candidate: String?
+    private var pending: Task<String?, Never>?
+    private var process: String?
+    private var confirmed = false
+    private var started = false
+    private let generate: @MainActor (String) async throws -> String
+
+    init(
+        generate: @escaping @MainActor (String) async throws -> String = { text in
+            try await PaceGlimmerEverydayClient().answer(.init(currentQuestion: text))
+        }
+    ) {
+        self.generate = generate
+    }
+
+    deinit { pending?.cancel() }
+
+    func update(_ text: String) {
+        guard !confirmed, text != candidate else { return }
+        discard()
+        guard PaceGlimmerEverydayClient.accepts(text),
+            text.split(whereSeparator: { $0.isWhitespace }).count >= 3,
+            PaceDeterministicAnswerParser.parse(transcript: text) == nil,
+            PaceTextAnswerPurpose.classifiedAnswer(
+                prediction: PaceIntentClassifier().classify(text), transcript: text,
+                hasScreenSuggestion: false, hasActiveVisualContext: false) == .boundedEverydayAnswer
+        else { return }
+        candidate = text
+        process = PaceGlimmerRuntime.shared.processID
+        pending = Task { [weak self, generate, process] in
+            do {
+                try await Task.sleep(for: .milliseconds(120))
+                try Task.checkCancellation()
+                guard process == PaceGlimmerRuntime.shared.processID, self?.confirmed == false else { return nil }
+                self?.started = true
+                return try await generate(text)
+            } catch {
+                return nil
+            }
+        }
+    }
+
+    func confirm(_ final: String) -> PaceGlimmerVoicePreview? {
+        guard final == candidate, started, pending != nil else {
+            discard()
+            return nil
+        }
+        confirmed = true
+        return self
+    }
+
+    func take(_ question: String) async throws -> String? {
+        guard confirmed, question == candidate, let pending,
+            process == PaceGlimmerRuntime.shared.processID
+        else { return nil }
+        self.pending = nil
+        let result = await withTaskCancellationHandler {
+            await pending.value
+        } onCancel: {
+            pending.cancel()
+        }
+        try Task.checkCancellation()
+        guard process == PaceGlimmerRuntime.shared.processID else { return nil }
+        return result
+    }
+
+    func discard() {
+        pending?.cancel()
+        pending = nil
+        candidate = nil
+        started = false
     }
 }

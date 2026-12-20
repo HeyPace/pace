@@ -737,6 +737,7 @@ extension CompanionManager {
             // Start a per-turn latency budget tracker.
             PaceLatencyBudget.shared.startTurn(trigger: .pushToTalk)
             prewarmFastAnswerCredentialsIfNeeded()
+            if activePlannerTier == .museGlimmer { PaceGlimmerRuntime.shared.preload() }
             // Fire the screen-context pre-warm in parallel with dictation.
             // VLM + OCR run during the user's natural speech time (~2-5s)
             // and the result is awaited by the agent loop's first step —
@@ -784,6 +785,11 @@ extension CompanionManager {
             // must not extend this manager's lifetime past app teardown.
             shortcutPressOwnsCapture = true
             let captureMode = currentDictationTrigger.captureMode
+            let glimmerPreview: PaceGlimmerVoicePreview? =
+                activePlannerTier == .museGlimmer && isSpeculativePlannerRaceEnabled
+                    && currentDictationTrigger == .keyboard && voiceThreadRootID == nil
+                    && activeConversationLanguageMode != .japanesePractice
+                ? PaceGlimmerVoicePreview() : nil
             let allowsSpeculativeAction =
                 voiceThreadRootID == nil
                 && (BuddyPushToTalkShortcut.currentShortcutOption != .rightOption
@@ -799,6 +805,18 @@ extension CompanionManager {
                     updateDraftText: { [weak self] partialTranscript in
                         // Capture identity is checked before this synchronous MainActor delivery.
                         let trimmedPartial = partialTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if let self, let glimmerPreview {
+                            if self.activePlannerTier == .museGlimmer && self.isSpeculativePlannerRaceEnabled
+                                && self.buddyDictationManager.isRecordingFromKeyboardShortcut
+                                && self.diagramOverlayController.document == nil
+                                && self.imageOverlayController.lastSuccessfulArtifact == nil
+                                && PaceGlimmerRuntime.shared.isRunning
+                            {
+                                glimmerPreview.update(trimmedPartial)
+                            } else {
+                                glimmerPreview.discard()
+                            }
+                        }
                         guard !trimmedPartial.isEmpty else { return }
                         self?.lastPartialTranscriptFromActiveDictation = trimmedPartial
                         self?.liveSpeechDraft = trimmedPartial
@@ -828,7 +846,10 @@ extension CompanionManager {
                         self.responseOverlayManager.updateStreamingText("Heard you")
                         self.sendTranscriptToPlannerWithScreenshot(
                             transcript: finalTranscript, allowsPermissionPrompt: true,
-                            voiceThreadRootID: voiceThreadRootID)
+                            voiceThreadRootID: voiceThreadRootID,
+                            glimmerPreview:
+                                self.activePlannerTier == .museGlimmer && self.isSpeculativePlannerRaceEnabled
+                                ? glimmerPreview?.confirm(finalTranscript) : nil)
                     },
                     speculativeFastAction: allowsSpeculativeAction
                         ? { [weak self] stablePartial in
