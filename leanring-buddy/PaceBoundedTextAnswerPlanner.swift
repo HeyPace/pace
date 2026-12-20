@@ -99,6 +99,20 @@ extension BuddyPlannerClientFactory {
         fastEverydayAnswersEnabled: Bool = false,
         answerConnection: PaceCodexAnswerConnection? = nil
     ) -> any BuddyPlannerClient {
+        if tier == .museGlimmer, purpose == .boundedEverydayAnswer,
+            let glimmer = selectedPlanner as? PaceGlimmerPlanner, !glimmer.usesStructuredActionOutput,
+            let everydayQuestion, PaceGlimmerEverydayClient.accepts(everydayQuestion.currentQuestion)
+        {
+            return PaceBoundedTextAnswerPlanner(
+                everydayClient: PaceGlimmerEverydayClient(), question: everydayQuestion,
+                selectedPlanner: glimmer,
+                recordDecision: { reason in
+                    PaceAPIAuditLog.shared.record(
+                        subsystem: "planner.routing", operation: "text.answer.selection",
+                        target: "glimmer.local", durationMilliseconds: 0, outcome: "ok",
+                        detail: "route=currentQuestionOnly decision=\(reason)")
+                })
+        }
         guard tier == .cliDirect, upstream == .codex,
             cliDirectDispatchDecision(
                 hasAcceptedDirectSpawnConsent: hasAcceptedDirectSpawnConsent,
@@ -175,7 +189,8 @@ final class PaceBoundedTextAnswerPlanner: BuddyPlannerClient {
         """
 
     var displayName: String {
-        "\(everydayClient == nil ? "Codex" : "OpenAI Responses") everyday answer → \(selectedPlanner.displayName)"
+        if everydayClient is PaceGlimmerEverydayClient { return "Glimmer local everyday answer" }
+        return "\(everydayClient == nil ? "Codex" : "OpenAI Responses") everyday answer → \(selectedPlanner.displayName)"
     }
     let supportsImageInput = false
     private let everydayPlanner: (any BuddyPlannerClient)?
@@ -222,7 +237,9 @@ final class PaceBoundedTextAnswerPlanner: BuddyPlannerClient {
         self.everydayQuestion = question
         self.everydayPlanner = nil
         self.selectedPlanner = selectedPlanner
-        self.everydaySystemPrompt = PaceOpenAIResponsesEverydayClient.instructions
+        self.everydaySystemPrompt =
+            everydayClient is PaceGlimmerEverydayClient
+            ? PaceGlimmerEverydayClient.instructions : PaceOpenAIResponsesEverydayClient.instructions
         self.textDelivery = .bufferedUntilReturn
         self.recordDecision = recordDecision
     }

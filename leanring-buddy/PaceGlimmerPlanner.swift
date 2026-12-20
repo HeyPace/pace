@@ -17,7 +17,10 @@ final class PaceGlimmerPlanner: BuddyPlannerClient {
         userPrompt: String,
         onTextChunk: @MainActor @Sendable (String) -> Void
     ) async throws -> (text: String, duration: TimeInterval) {
-        let client = try await PaceGlimmerRuntime.shared.client(actions: usesStructuredActionOutput)
+        let runtime = PaceGlimmerRuntime.shared
+        try runtime.beginRequest()
+        defer { runtime.endRequest() }
+        let client = try await runtime.client(actions: usesStructuredActionOutput)
         try Task.checkCancellation()
         return try await client.generateResponseStreaming(
             images: [], systemPrompt: systemPrompt, conversationHistory: conversationHistory,
@@ -65,6 +68,46 @@ final class PaceGlimmerRuntime {
     }
 
     private var instance: Instance?
+    private var activeRequests = 0
+    private var underPressure = false
+    private let pressureSource = DispatchSource.makeMemoryPressureSource(
+        eventMask: [.normal, .warning, .critical], queue: .main)
+
+    private init() {
+        pressureSource.setEventHandler { [weak self] in
+            guard let self else { return }
+            self.handlePressure(self.pressureSource.data)
+        }
+        pressureSource.resume()
+    }
+
+    var isRunning: Bool { instance?.process.isRunning == true }
+
+    func preload() {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["XCTestConfigurationFilePath"] == nil || environment["PACE_TEST_GLIMMER"] == "1",
+            !underPressure, !isRunning, Self.setupIssue == nil
+        else { return }
+        stop()
+        _ = try? launch()
+    }
+
+    func handlePressure(_ event: DispatchSource.MemoryPressureEvent) {
+        underPressure = !event.isDisjoint(with: [.warning, .critical])
+        if underPressure && (activeRequests == 0 || event.contains(.critical)) { stop() }
+    }
+
+    fileprivate func beginRequest() throws {
+        guard !underPressure else {
+            throw RuntimeFailure(message: "Glimmer paused for memory pressure. Free memory and try again.")
+        }
+        activeRequests += 1
+    }
+
+    fileprivate func endRequest() {
+        activeRequests -= 1
+        if activeRequests == 0 && underPressure { stop() }
+    }
 
     func stop() {
         guard let instance else { return }
@@ -109,7 +152,58 @@ final class PaceGlimmerRuntime {
         return running
     }
 
-    func client(actions: Bool) async throws -> LocalPlannerClient {
+    fileprivate func client(actions: Bool) async throws -> LocalPlannerClient {
+        let running = try await readyInstance()
+        return LocalPlannerClient(
+            baseURL: running.endpoint, modelIdentifier: running.alias,
+            requestsStructuredActionOutput: actions, glimmerSession: running.session,
+            glimmerAuthorization: running.authorization)
+    }
+
+    fileprivate func directAnswer(_ question: String) async throws -> String {
+        try beginRequest()
+        defer { endRequest() }
+        let running = try await readyInstance()
+        func post(_ path: String, body: [String: Any]) async throws -> [String: Any] {
+            try Task.checkCancellation()
+            guard instance?.process === running.process else { throw CancellationError() }
+            let url = running.endpoint.deletingLastPathComponent().appending(path: path)
+            var request = URLRequest(url: url, timeoutInterval: 15)
+            request.httpMethod = "POST"
+            request.setValue(running.authorization, forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (data, response) = try await running.session.data(for: request)
+            try Task.checkCancellation()
+            guard instance?.process === running.process else { throw CancellationError() }
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else { throw PaceEverydayAnswerError.invalidResponse }
+            return object
+        }
+        let template = try await post(
+            "apply-template",
+            body: [
+                "messages": [
+                    ["role": "system", "content": PaceGlimmerEverydayClient.instructions],
+                    ["role": "user", "content": question],
+                ],
+                "chat_template_kwargs": ["reasoning_effort": "low"],
+            ])
+        // Only continue a known Glimmer assistant header in its user-facing channel.
+        guard let prompt = template["prompt"] as? String, prompt.hasSuffix("<|start|>assistant") else {
+            throw PaceEverydayAnswerError.invalidResponse
+        }
+        let result = try await post(
+            "completion",
+            body: [
+                "prompt": prompt + " to=user<|message|>", "temperature": 0, "n_predict": 80,
+                "stream": false, "cache_prompt": true, "stop": ["<|eot|>", "<|eom|>", "<|start|>"],
+            ])
+        return try PaceGlimmerEverydayClient.validated(result)
+    }
+
+    private func readyInstance() async throws -> Instance {
         try Task.checkCancellation()
         if instance?.process.isRunning == false { stop() }
         let running = try instance ?? launch()
@@ -124,10 +218,7 @@ final class PaceGlimmerRuntime {
                 models.data.contains(where: { $0.id == running.alias }),
                 instance?.process === running.process, running.process.isRunning
             {
-                return LocalPlannerClient(
-                    baseURL: running.endpoint, modelIdentifier: running.alias,
-                    requestsStructuredActionOutput: actions, glimmerSession: running.session,
-                    glimmerAuthorization: running.authorization)
+                return running
             }
             guard instance?.process === running.process else { throw CancellationError() }
             try await Task.sleep(for: .milliseconds(150))
@@ -144,5 +235,30 @@ final class PaceGlimmerRuntime {
     private struct RuntimeFailure: LocalizedError {
         let message: String
         var errorDescription: String? { message }
+    }
+}
+
+@MainActor
+struct PaceGlimmerEverydayClient: PaceEverydayAnswerClient {
+    static let instructions =
+        "You are Pace, a concise voice assistant. Answer in one short sentence. "
+        + PaceBoundedTextAnswerPlanner.answerInstructions
+
+    static func accepts(_ question: String) -> Bool {
+        question.utf8.count <= 300 && !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !question.contains("<|") && !question.contains("|>")
+    }
+
+    static func validated(_ result: [String: Any]) throws -> String {
+        guard let stop = result["stop_type"] as? String, stop == "eos" || stop == "word",
+            result["truncated"] as? Bool == false,
+            let text = result["content"] as? String, !text.contains("<|"), !text.contains("|>")
+        else { throw PaceEverydayAnswerError.invalidResponse }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func answer(_ question: PaceEverydayQuestion) async throws -> String {
+        guard Self.accepts(question.currentQuestion) else { throw PaceEverydayAnswerError.invalidResponse }
+        return try await PaceGlimmerRuntime.shared.directAnswer(question.currentQuestion)
     }
 }

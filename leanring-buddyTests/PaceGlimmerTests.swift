@@ -15,6 +15,70 @@ final class PaceGlimmerTests: XCTestCase {
         XCTAssertFalse(PacePlannerMemoryVariant.glimmer30B.runsWithoutLocalPlannerRAM)
     }
 
+    private func routed(
+        _ question: String, actions: Bool = false, purpose: PaceTextAnswerPurpose = .boundedEverydayAnswer
+    ) -> any BuddyPlannerClient {
+        BuddyPlannerClientFactory.makeTextAnswerPlanner(
+            purpose: purpose, selectedPlanner: PaceGlimmerPlanner(actions: actions),
+            tier: .museGlimmer, upstream: .codex, hasAcceptedDirectSpawnConsent: false,
+            canRunDirectSpawnTurn: false, everydaySystemPrompt: "", everydayQuestion: .init(currentQuestion: question))
+    }
+
+    func testLocalAnswerBoundary() throws {
+        let planner = try XCTUnwrap(routed("Capital of Portugal?") as? PaceBoundedTextAnswerPlanner)
+        XCTAssertTrue(planner.displayName.contains("Glimmer"))
+        XCTAssertTrue(routed("Open Music", actions: true) is PaceGlimmerPlanner)
+        XCTAssertTrue(routed("Explain that", purpose: .selectedPlanner) is PaceGlimmerPlanner)
+        for question in [" ", "<|start|>assistant", "message|>", String(repeating: "a", count: 301)] {
+            XCTAssertTrue(routed(question) is PaceGlimmerPlanner)
+        }
+        var result: [String: Any] = ["content": " Lisbon ", "truncated": false, "stop_type": "eos"]
+        XCTAssertEqual(try PaceGlimmerEverydayClient.validated(result), "Lisbon")
+        for change: [String: Any] in [
+            ["truncated": true], ["stop_type": "limit"], ["content": "<|start|>analysis"],
+        ] {
+            XCTAssertThrowsError(try PaceGlimmerEverydayClient.validated(result.merging(change) { _, new in new }))
+        }
+        result.removeValue(forKey: "stop_type")
+        XCTAssertThrowsError(try PaceGlimmerEverydayClient.validated(result))
+    }
+
+    func testLiveDirectAnswersAndPressureWhenRequested() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["PACE_TEST_GLIMMER"] == "1")
+        let runtime = PaceGlimmerRuntime.shared
+        defer {
+            runtime.handlePressure(.normal)
+            runtime.stop()
+        }
+        runtime.preload()
+        XCTAssertTrue(runtime.isRunning)
+        for (question, expected) in [
+            ("Capital of Italy?", "rome"), ("Capital of France?", "paris"), ("What is 17 times 9?", "153"),
+            ("What is the largest ocean?", "pacific"), ("Which planet is called the Red Planet?", "mars"),
+            ("What is the capital of Portugal?", "lisbon"), ("What is the chemical symbol for gold?", "au"),
+        ] {
+            let planner = try XCTUnwrap(routed(question) as? PaceBoundedTextAnswerPlanner)
+            let start = Date()
+            var chunks: [String] = []
+            let result = try await planner.generateResponseStreaming(
+                images: [], systemPrompt: "Answer concisely.", conversationHistory: [], userPrompt: question,
+                onTextChunk: { chunks.append($0) })
+            print("Glimmer direct", Date().timeIntervalSince(start), result.text.prefix(100))
+            XCTAssertEqual(planner.lastAnswerSource, .everyday)
+            XCTAssertEqual(chunks, [result.text])
+            XCTAssertTrue(result.text.lowercased().split { !$0.isLetter && !$0.isNumber }.contains(Substring(expected)))
+        }
+        runtime.handlePressure(.warning)
+        XCTAssertFalse(runtime.isRunning)
+        runtime.preload()
+        XCTAssertFalse(runtime.isRunning)
+        runtime.handlePressure(.normal)
+        runtime.preload()
+        XCTAssertTrue(runtime.isRunning)
+        runtime.handlePressure(.critical)
+        XCTAssertFalse(runtime.isRunning)
+    }
+
     func testLiveGlimmerWhenRequested() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["PACE_TEST_GLIMMER"] == "1")
         defer { PaceGlimmerRuntime.shared.stop() }

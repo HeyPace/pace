@@ -78,6 +78,7 @@ extension CompanionManager {
         let previousTier = activePlannerTier
         activePlannerTier = newTier
         PacePlannerTierStore.saveTier(newTier)
+        if newTier == .museGlimmer { PaceGlimmerRuntime.shared.preload() }
         if previousTier != newTier && (previousTier == .museGlimmer || newTier == .museGlimmer) {
             textOnlyPlannerWarmupTask?.cancel()
             textOnlyPlannerWarmupTask = nil

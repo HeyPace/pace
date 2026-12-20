@@ -65,6 +65,9 @@ private final class PaceGlimmerDownload: ObservableObject {
                 try FileManager.default.createDirectory(
                     at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try FileManager.default.moveItem(at: file, to: destination)
+                if PacePlannerTierStore.loadConfiguration().tier == .museGlimmer {
+                    PaceGlimmerRuntime.shared.preload()
+                }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
