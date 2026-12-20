@@ -766,6 +766,7 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
                     !self.hasReceivedFinalTranscript
                 else { return }
                 self.captureAcknowledgementGate.deliverRecognitionResult(for: captureSessionIdentifier) {
+                    guard !self.isFinalizingTranscript, !self.hasReceivedFinalTranscript else { return }
                     self.onDisplayDraft?(text)
                 }
             }

@@ -47,6 +47,7 @@ struct PaceTranscriptionContextualPhraseBuilderTests {
             frontmostApplicationName: "Cursor", additionalTerms: ["Bouncing Ball", "Bounce Coach"])
         #expect(phrases.contains("Bouncing Ball"))
         #expect(phrases.contains("Bounce Coach"))
+        #expect(Array(phrases.prefix(5)) == ["Pace", "Bouncing Ball", "Bounce Coach", "Hacker News", "GitHub"])
         #expect((phrases.firstIndex(of: "Bouncing Ball") ?? Int.max) < (phrases.firstIndex(of: "open_app") ?? Int.max))
         #expect(phrases.count <= PaceTranscriptionContextualPhraseBuilder.maximumPhraseCount)
     }
