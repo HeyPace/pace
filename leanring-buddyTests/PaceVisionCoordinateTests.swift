@@ -44,12 +44,17 @@ struct PaceVisionCoordinateTests {
         let prompt = Client.instruction(for: model)
         #expect(prompt.contains("four unquoted integers"))
         #expect(prompt.contains("0–1000"))
+        #expect(prompt.contains("A filled rounded control with a text label is a button."))
         #expect(!prompt.contains("screen pixels"))
         let message =
-            #"{"elements":[{"label":"A","role":"button","bbox":[0,0,500,500]},{"label":"B","role":"button","bbox":[300,100,300,150]}]}"#
+            #"{"elements":[{"label":"A","role":"button","bbox":[0,0,500,500]},{"label":"PrivateLabel","text":"PrivateText","role":"button","bbox":[300,100,300,150]}]}"#
         let mixed = try Client.parseVLMResponseToScreenAnalysis(message)
-        #expect(throws: PaceMLXScreenAnalysisError.self) {
-            try Client.pixelAnalysis(mixed, model: model, width: 800, height: 600)
+        do {
+            _ = try Client.pixelAnalysis(mixed, model: model, width: 800, height: 600)
+            Issue.record("Accepted mixed invalid geometry")
+        } catch let error as PaceMLXScreenAnalysisError {
+            #expect(!error.localizedDescription.contains("PrivateLabel"))
+            #expect(!error.localizedDescription.contains("PrivateText"))
         }
         let valid = try Client.parseVLMResponseToScreenAnalysis(
             message.replacingOccurrences(of: "300,150", with: "400,150"))
@@ -69,6 +74,8 @@ struct PaceVisionCoordinateTests {
     @Test func quotedCoordinateIsOnlyAcceptedForBundledQwen() throws {
         let json = #"{"elements":[{"label":"684","role":"button","bbox":["684",774,958,926]}]}"#
         let decoded = try Client.parseVLMResponseToScreenAnalysis(json, model: model)
+        let wrapped = try Client.parseVLMResponseToScreenAnalysis("Output: " + json + " Done", model: model)
+        #expect(wrapped.elements.first?.bbox == [684, 774, 958, 926])
         let mapped = try Client.pixelAnalysis(decoded, model: model, width: 1280, height: 800)
         #expect(mapped.elements.first?.label == "684")
         #expect(mapped.elements.first?.bbox == [875, 619, 352, 122])

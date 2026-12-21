@@ -292,8 +292,16 @@ final class PaceMLXScreenAnalysisClient: PaceScreenAnalysisClient, @unchecked Se
             modelIdentifier: String,
             progressHandler: @Sendable @escaping (Progress) -> Void = { _ in }
         ) async throws -> ModelContainer {
-            let cached = modelLoadLock.withLock { cachedModelContainer }
-            if let cached, cached.identifier == modelIdentifier { return cached.container }
+            let cached = modelLoadLock.withLock { () -> ModelContainer? in
+                guard cachedModelContainer?.identifier == modelIdentifier else {
+                    // Drop the idle weights before loading another multi-GB model.
+                    // In-flight calls retain their own container.
+                    cachedModelContainer = nil
+                    return nil
+                }
+                return cachedModelContainer?.container
+            }
+            if let cached { return cached }
 
             let factory = VLMModelFactory.shared
             let configuration = ModelConfiguration(id: modelIdentifier)
