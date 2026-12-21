@@ -8,9 +8,20 @@ import Testing
 struct PaceWhisperVocabularyTests {
     @Test func firstEnglishWordKeepsTheExistingPreviewAndRegularDeadlines() {
         var schedule = PaceDraftSchedule(earlyEnglishPreview: true)
+        #expect(schedule.delivery(sampleCount: 3_839) == nil)
+        #expect(schedule.delivery(sampleCount: 3_840) == .firstWord)
         #expect(schedule.delivery(sampleCount: 5_119) == nil)
         #expect(schedule.delivery(sampleCount: 5_120) == .display)
         #expect(schedule.delivery(sampleCount: 9_600) == nil)
+        #expect(schedule.delivery(sampleCount: 10_240) == .display)
+        #expect(schedule.delivery(sampleCount: 20_480) == .regular)
+    }
+
+    @Test func successfulFirstWordSkipsTheRetryButKeepsTheFullDraft() {
+        var schedule = PaceDraftSchedule(earlyEnglishPreview: true)
+        #expect(schedule.delivery(sampleCount: 4_096) == .firstWord)
+        schedule.receivedFirstWord()
+        #expect(schedule.delivery(sampleCount: 5_120) == nil)
         #expect(schedule.delivery(sampleCount: 10_240) == .display)
         #expect(schedule.delivery(sampleCount: 20_480) == .regular)
     }
@@ -29,7 +40,7 @@ struct PaceWhisperVocabularyTests {
 
     @Test func speechConfirmedShortCommandsGetADecodeWindow() async throws {
         let options = WhisperKitTranscriptionProvider.decodingOptions(languageMode: .english)
-        for count in [4_000, 5_120, 16_000, 32_000] {
+        for count in [4_000, 5_120, 16_000, 32_000, 80_000, 80_001] {
             _ = try await WhisperKitTranscriptionProvider.decodeFinalCapture(
                 Array(repeating: 0.05, count: count), options: options,
                 containsSpeech: { _ in true }, confirmsAmplifiedSpeech: { _ in false },
@@ -37,6 +48,7 @@ struct PaceWhisperVocabularyTests {
                     #expect(
                         adjusted.windowClipTime == ((5_120...16_000).contains(count) ? 0.25 : options.windowClipTime))
                     #expect(audio.count == count)
+                    #expect(adjusted.withoutTimestamps == (count <= 80_000))
                     #expect(adjusted.noSpeechThreshold == options.noSpeechThreshold)
                     return "sample"
                 })
@@ -52,6 +64,13 @@ struct PaceWhisperVocabularyTests {
                 return [-1, 999] + Array(0..<300)
             }, specialTokenBegin: 256)
         #expect(encodedText == " Bouncing Ball, Bounce Coach")
+        _ = WhisperKitTranscriptionProvider.contextualPromptTokens(
+            ["Bouncing Ball", "Bounce Coach"], compact: true,
+            encode: {
+                encodedText = $0
+                return []
+            }, specialTokenBegin: 256)
+        #expect(encodedText == " Bouncing Ball Bounce Coach")
         let decoderPromptLimit = max(0, (Constants.maxTokenContext / 2) - 1)
         #expect(tokens.count == decoderPromptLimit && tokens.first == 0 && tokens.last == decoderPromptLimit - 1)
         #expect(Array(tokens.suffix(decoderPromptLimit)) == tokens)
@@ -114,6 +133,23 @@ struct PaceWhisperVocabularyTests {
                 }
             )
             #expect(result.isEmpty && decoderCalls == 0)
+        }
+    }
+
+    @Test func reusedDetectorKeepsOverlappingSpeechAndSilenceIndependent() async throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/pace-command-speech.wav")
+        let speech = try PaceAudioFileTranscriber.decodeAudioToMonoFloatSamplesAt16kHz(fileURL: file)
+        let silence = Array(repeating: Float.zero, count: 8_000)
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<4 {
+                group.addTask {
+                    let heardSpeech = try PaceSileroSpeechDetector.containsSpeech(in: speech)
+                    let heardSilenceAsSpeech = try PaceSileroSpeechDetector.containsSpeech(in: silence)
+                    #expect(heardSpeech && !heardSilenceAsSpeech)
+                }
+            }
+            try await group.waitForAll()
         }
     }
 
