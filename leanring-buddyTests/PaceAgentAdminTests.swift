@@ -80,9 +80,96 @@ final class PaceAgentAdminTests: XCTestCase {
         XCTAssertNil(learner.route(input))
     }
 
+    func testQuickCommandsAvoidPlanningAndDuplicateLaunches() async throws {
+        let fixture = PacePowerManagerTests()
+        let (root, manager, _, _) = try fixture.fixture()
+        defer {
+            manager.cancelActiveTurnTasks()
+            try? FileManager.default.removeItem(at: root)
+        }
+        let planner = PacePowerManagerTests.Author()
+        manager.plannerClient = planner
+        manager.textOnlyPlannerClient = planner
+        let classifier = LaunchClassifier()
+        manager.intentClassifier = classifier
+        manager.captureScreensForPlanner = {
+            XCTFail("Quick command requested a screenshot")
+            return []
+        }
+        var destinations: [String] = []
+        let executor = manager.actionExecutor
+        executor.websiteDispatchOverride = { url in
+            destinations.append(url.absoluteString)
+            return true
+        }
+        for transcript in ["show commands", "preview open Hacker News", "dry run delete files", "open Hacker News"] {
+            fixture.begin(transcript, manager: manager)
+            await manager.sendTranscriptToPlannerWithScreenshotAsync(
+                transcript: transcript, turnLease: manager.turnLeaseRegistry.currentLease)
+            await manager.currentResponseTask?.value
+            XCTAssertEqual(destinations.count, transcript == "open Hacker News" ? 1 : 0)
+        }
+        XCTAssertEqual(classifier.calls, 0)
+        XCTAssertEqual(planner.calls, 0)
+        XCTAssertEqual(destinations, ["https://news.ycombinator.com"])
+        executor.beginUserTurn()
+        let launch = PaceActionExecutionPlan.serial(actions: [.openURL("https://github.com")])
+        _ = await executor.executeActionPlanWithReceipt(launch, screenCaptures: [], checksRepeatedClick: true)
+        executor.hasAttemptedInspectionRecovery = true
+        let stopped = await executor.executeActionPlanWithReceipt(
+            .serial(actions: [.openURL("https://github.com/"), .openURL("https://reddit.com")]),
+            screenCaptures: [], checksRepeatedClick: true)
+        XCTAssertTrue(stopped.executedPlan.flattenedActions.isEmpty)
+        XCTAssertEqual(stopped.observations.first?.terminalReason, .inspectionInterrupted)
+        XCTAssertEqual(destinations.count, 2)
+        executor.beginUserTurn()
+        _ = await executor.executeActionPlanWithReceipt(launch, screenCaptures: [], checksRepeatedClick: true)
+        XCTAssertEqual(destinations.count, 3)
+    }
+
+    func testFocusedShortcutsAndScrollContinuation() throws {
+        for phrase in ["next tab", "previous tab", "new tab", "zoom in", "zoom out", "reset zoom", "press cmd+t"] {
+            let shortcut = PaceFastActionCommandParser.parseBrowserNavigation(
+                transcript: phrase, frontmostApplication: { ("com.apple.Safari", 42) })
+            XCTAssertEqual(shortcut?.browserProcessIdentifier, 42)
+            XCTAssertNil(PaceFastActionCommandParser.parseBrowserNavigation(
+                transcript: phrase, frontmostApplication: { ("com.apple.Terminal", 43) }))
+        }
+        XCTAssertNil(PaceFastActionCommandParser.browserShortcut("next tab and send a message"))
+        XCTAssertNil(PaceFastActionCommandParser.parse(transcript: "scroll down a bit", isFinalTranscript: false))
+        var scroll = PaceScrollContinuation(direction: .up, windowNumber: 5, threadID: "one")
+        let result = scroll.repeatScroll("a little more", window: 5, thread: "one")
+        guard case .scroll(.up, 1, _) = result?.executionPlan.flattenedActions.first else { return XCTFail() }
+        XCTAssertNil(scroll.repeatScroll("again", window: 6, thread: "one"))
+        XCTAssertNil(scroll.repeatScroll("again", window: 5, thread: "two"))
+        scroll.expires = .now
+        XCTAssertNil(scroll.repeatScroll("again", window: 5, thread: "one"))
+    }
+
+    func testDoubleEscapeDoesNotConsumeKeyboardEvents() throws {
+        let monitor = GlobalPushToTalkShortcutMonitor(shortcutOption: .rightOption)
+        var stops = 0
+        monitor.onStopRequested = { stops += 1 }
+        let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: true))
+        event.flags = []
+        for timestamp: UInt64 in [1, 600_000_000, 700_000_000] {
+            event.timestamp = timestamp
+            XCTAssertNotNil(monitor.handleGlobalEventTap(eventType: .keyDown, event: event))
+        }
+        XCTAssertEqual(stops, 1)
+        event.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+        for timestamp: UInt64 in [800_000_000, 900_000_000] {
+            event.timestamp = timestamp
+            _ = monitor.handleGlobalEventTap(eventType: .keyDown, event: event)
+        }
+        XCTAssertEqual(stops, 1)
+    }
+
     private final class LaunchClassifier: PaceIntentClassifying {
+        var calls = 0
         func classify(_ transcript: String) async -> PaceIntentPrediction {
-            .init(intent: .screenAction, confidence: 1)
+            calls += 1
+            return .init(intent: .screenAction, confidence: 1)
         }
         func classify(_ transcript: String, conversationHistory: [(userTranscript: String, assistantResponse: String)])
             async -> PaceIntentPrediction

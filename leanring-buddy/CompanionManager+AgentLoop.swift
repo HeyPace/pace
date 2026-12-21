@@ -1177,6 +1177,7 @@ extension CompanionManager {
         let turnLease = turnLeaseRegistry.currentLease
         // A speculative partial has no accepted turn yet. Its completion must not close the final request.
         let timing = acceptedTurnIdentifier == nil ? nil : PaceLatencyBudget.shared.currentTurn
+        previousQuickScroll = nil
         let spokenText = fastActionParseResult.spokenText
         currentTurnHUDState = .acting(fastActionParseResult.executionPlan.approvalSummary)
         responseOverlayManager.showOverlayAndBeginStreaming()
@@ -1184,6 +1185,7 @@ extension CompanionManager {
         recordAssistantNarration(spokenText, origin: .progress, turnIdentifier: activeConversationUserEvent?.eventID)
 
         currentResponseTask = Task {
+            guard isActiveTurn(turnLease) else { return }
             let turnStartedAt = Date()
             voiceState = .responding
             let shouldSpeakInitialFastActionText =
@@ -1218,6 +1220,7 @@ extension CompanionManager {
                     fastActionParseResult.executionPlan,
                     preflightIssues: preflightIssues
                 ) {
+                    guard isActiveTurn(turnLease) else { return }
                     let mutationCountBeforeExecution = actionExecutor.mutationLog.count
                     let toolObservations: [PaceActionExecutionObservation]
                     if let browserProcessIdentifier = fastActionParseResult.browserProcessIdentifier,
@@ -1245,6 +1248,13 @@ extension CompanionManager {
                         timing?.mark(.toolExecComplete)
                     }
                     guard isActiveTurn(turnLease) else { return }
+                    if let scrollTargetWindowNumber, toolObservations.first?.didSendScroll == true,
+                        case .scroll(let direction, _, _) = fastActionParseResult.executionPlan.flattenedActions.first
+                    {
+                        previousQuickScroll = PaceScrollContinuation(
+                            direction: direction, windowNumber: scrollTargetWindowNumber,
+                            threadID: activeConversationUserEvent?.threadRootID)
+                    }
                     if let learnedLaunch {
                         self.launchLearning.record(learnedLaunch, observations: toolObservations)
                     }
@@ -1531,6 +1541,7 @@ extension CompanionManager {
     /// completed system action is never rolled back; cancellation only prevents
     /// the remaining planner, speech, and follow-up steps from continuing.
     func cancelCurrentTurnFromPanel() {
+        previousQuickScroll = nil
         pendingPowerDescription = nil
         pendingSpokenPowerClarification = nil
         cancelConversationCapture()
@@ -1629,7 +1640,14 @@ extension CompanionManager {
         allowsPermissionPrompt: Bool = false, catalogSelection: PaceChatPowerCatalog.Selection? = nil
     ) async {
         guard validateScreenSuggestionRequestForPlanner(screenSuggestionContext, turnLease: turnLease) else { return }
+        guard isActiveTurn(turnLease) else { return }
+        let previousScroll = previousQuickScroll
+        previousQuickScroll = nil
+        let allowsQuickCommands = activeConversationLanguageMode == .standard && screenSuggestionContext == nil
+            && activeSkillRun == nil && catalogSelection == nil
+        if allowsQuickCommands, showQuickCommandHelp(transcript) { return }
         if catalogSelection == nil, await handleSpokenPowerRecoveryIfNeeded(transcript) { return }
+        guard isActiveTurn(turnLease) else { return }
         let acceptedTurnIdentifier = activeConversationUserEvent?.eventID
         actionExecutor.beginUserTurn()
         ttsClient.stopPlayback()
@@ -1941,6 +1959,11 @@ extension CompanionManager {
             handleSkillCommand(skillCommand, transcript: transcript)
             return
         }
+
+        guard isActiveTurn(turnLease) else { return }
+        if allowsQuickCommands,
+            handleQuickCommand(transcript, previousScroll: previousScroll, turnID: acceptedTurnIdentifier)
+        { return }
 
         // Visual find: "find <text> on screen" / "show me where <text> is".
         // Deterministic OCR-grounded text search — screenshot → Vision OCR

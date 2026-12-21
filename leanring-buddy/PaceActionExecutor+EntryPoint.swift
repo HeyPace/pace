@@ -50,6 +50,13 @@ extension PaceActionExecutor {
         return receipt.observations
     }
 
+    private static func launchIdentity(_ url: String) -> String {
+        guard var parts = URLComponents(string: url), let host = parts.host else { return url }
+        parts.host = host.lowercased()
+        if parts.path.isEmpty { parts.path = "/" }
+        return parts.string ?? url
+    }
+
     func executeActionPlanWithReceipt(
         _ actionExecutionPlan: PaceActionExecutionPlan,
         screenCaptures: [CompanionScreenCapture],
@@ -88,7 +95,22 @@ extension PaceActionExecutor {
             for (actionIndex, action) in step.actions.enumerated() {
                 guard !Task.isCancelled, executionGeneration == applicationTargetGeneration else { return receipt() }
 
+                if checksRepeatedClick, hasAttemptedInspectionRecovery, case .openURL(let url) = action,
+                    plannerOpenedURLs.contains(Self.launchIdentity(url))
+                {
+                    observations.append(
+                        .init(
+                            toolName: "open_url", summary: "Skipped duplicate launch during inspection recovery.",
+                            userFacingSummary: "I already opened that page but couldn’t verify it. I stopped there.",
+                            terminalReason: .inspectionInterrupted))
+                    return receipt()
+                }
                 if var observation = await executeSingleAction(action, screenCaptures: screenCaptures) {
+                    if checksRepeatedClick, executionGeneration == applicationTargetGeneration,
+                        observation.didOpenURL, case .openURL(let url) = action
+                    {
+                        plannerOpenedURLs.insert(Self.launchIdentity(url))
+                    }
                     if observation.setOfMarkRecovery != nil {
                         observation.setOfMarkRecovery?.unattemptedActionCount =
                             actionExecutionPlan.flattenedActions.count - executedActions.count - 1
