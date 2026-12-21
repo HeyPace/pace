@@ -266,8 +266,11 @@ nonisolated struct PaceDraftSchedule {
     // Recover between existing deadlines only. Never advance a regular hypothesis.
     mutating func delivery(sampleCount: Int) -> Delivery? {
         if let intermediate = nextIntermediateSample, sampleCount >= intermediate {
-            nextIntermediateSample = sampleCount < 32_000 ? sampleCount + 10_240 : nil
-            if !awaitsFirstWord, nextSample - sampleCount >= 2_048 {
+            // Skip missed slots without shifting later previews or bursting after a stall.
+            var following = intermediate + 10_240
+            while following <= sampleCount, following <= 35_840 { following += 10_240 }
+            nextIntermediateSample = following <= 35_840 ? following : nil
+            if sampleCount - intermediate < 10_240, !awaitsFirstWord, nextSample - sampleCount >= 2_048 {
                 return .display
             }
         }
