@@ -744,6 +744,7 @@ final class PaceActionExecutor {
     private(set) var applicationTargetGeneration = UUID()
     private var launchedApplicationTargets: [String: LaunchedApplicationTarget] = [:]
     var hasAttemptedClickTargetRecovery = false
+    var plannerOpenedURLs = Set<String>()
     var hasAttemptedInspectionRecovery = false
     var previousPlannerClick: PacePlannerClickFingerprint?
     var unconfirmedPeekabooInput: PaceMCPToolCall?
@@ -760,6 +761,7 @@ final class PaceActionExecutor {
         remindersSavedThisTurn.removeAll()
         launchedApplicationTargets.removeAll()
         hasAttemptedClickTargetRecovery = false
+        plannerOpenedURLs.removeAll()
         hasAttemptedInspectionRecovery = false
         previousPlannerClick = nil
         unconfirmedPeekabooInput = nil

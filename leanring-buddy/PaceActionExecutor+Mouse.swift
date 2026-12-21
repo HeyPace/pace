@@ -527,6 +527,6 @@ extension PaceActionExecutor {
         event.post(tap: .cghidEventTap)
         return .init(
             toolName: "scroll", summary: "Scroll event sent. Inspect the pane for the result.",
-            userFacingSummary: "Scroll \(direction.rawValue) sent.")
+            userFacingSummary: "Scroll \(direction.rawValue) sent.", didSendScroll: true)
     }
 }

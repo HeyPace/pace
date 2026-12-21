@@ -178,6 +178,7 @@ nonisolated struct PaceActionExecutionObservation {
     }
     let didDispatchCoordinateClick: Bool
     let confirmedAction: Bool
+    let didSendScroll: Bool
     let didOpenURL: Bool
     /// Non-nil only on an all-fail click, to request Set-of-Mark recovery.
     var setOfMarkRecovery: PaceSetOfMarkRecoveryRequest?
@@ -192,8 +193,10 @@ nonisolated struct PaceActionExecutionObservation {
         terminalReason: TerminalReason? = nil,
         didDispatchCoordinateClick: Bool = false,
         confirmedAction: Bool = false,
+        didSendScroll: Bool = false,
         didOpenURL: Bool = false
     ) {
+        self.didSendScroll = didSendScroll
         self.didOpenURL = didOpenURL
         self.didDispatchCoordinateClick = didDispatchCoordinateClick
         self.confirmedAction = confirmedAction
@@ -950,12 +953,16 @@ nonisolated enum PaceFastActionCommandParser {
         let normalizedTranscript = normalizeTranscript(transcript)
         guard !normalizedTranscript.isEmpty else { return nil }
 
-        if isFinalTranscript, normalizedTranscript.hasPrefix("scroll "),
-            let direction = PaceScrollDirection(rawValue: String(normalizedTranscript.dropFirst("scroll ".count)))
+        let politeCommand = isFinalTranscript ? politeWebsiteCommand(normalizedTranscript) : nil
+        let command = politeCommand ?? normalizedTranscript
+        let smallScroll = command.hasSuffix(" a bit")
+        let scrollCommand = smallScroll ? String(command.dropLast(" a bit".count)) : command
+        if isFinalTranscript, scrollCommand.hasPrefix("scroll "),
+            let direction = PaceScrollDirection(rawValue: String(scrollCommand.dropFirst("scroll ".count)))
         {
             return PaceFastActionParseResult(
                 spokenText: "Scrolling \(direction.rawValue).",
-                executionPlan: .serial(actions: [.scroll(direction, amountInLines: 3)]))
+                executionPlan: .serial(actions: [.scroll(direction, amountInLines: smallScroll ? 1 : 3)]))
         }
 
         if let musicCommand = parseMusicCommand(from: normalizedTranscript) {
@@ -1053,9 +1060,8 @@ nonisolated enum PaceFastActionCommandParser {
             )
         }
 
-        let websiteCommand = isFinalTranscript ? politeWebsiteCommand(normalizedTranscript) : nil
-        let navigation = websiteCommand ?? normalizedTranscript
-        if let urlString = parseURLCommand(from: navigation, aliasesOnly: websiteCommand != nil) {
+        let navigation = command
+        if let urlString = parseURLCommand(from: navigation, aliasesOnly: politeCommand != nil) {
             return PaceFastActionParseResult(
                 spokenText: "opening \(displayNameForOpenedURL(urlString)).",
                 executionPlan: .serial(actions: [
@@ -1066,7 +1072,7 @@ nonisolated enum PaceFastActionCommandParser {
             )
         }
 
-        if let applicationName = parseKnownApplicationCommand(from: normalizedTranscript) {
+        if let applicationName = parseKnownApplicationCommand(from: navigation) {
             return PaceFastActionParseResult(
                 spokenText: "opening \(applicationName).",
                 executionPlan: .serial(actions: [.openApplication(applicationName)])
@@ -1081,8 +1087,38 @@ nonisolated enum PaceFastActionCommandParser {
     static func parseBrowserNavigation(
         transcript: String, frontmostApplication: () -> (bundleIdentifier: String?, processIdentifier: Int32)?
     ) -> PaceFastActionParseResult? {
+        guard let shortcut = browserShortcut(transcript),
+            let application = frontmostApplication(), let bundleIdentifier = application.bundleIdentifier,
+            PaceBrowserURLReader.supportsNavigationShortcuts(bundleIdentifier: bundleIdentifier)
+        else { return nil }
+        return PaceFastActionParseResult(
+            spokenText: shortcut.spokenText, executionPlan: shortcut.executionPlan,
+            browserProcessIdentifier: application.processIdentifier)
+    }
+
+    static func quickCommandText(_ transcript: String) -> String {
+        let normalized = normalizeTranscript(transcript)
+        return politeWebsiteCommand(normalized) ?? normalized
+    }
+
+    static func browserShortcut(_ transcript: String) -> PaceFastActionParseResult? {
         let shortcut: (key: String, feedback: String)
-        switch normalizeTranscript(transcript) {
+        var modifiers: [PaceKeyboardModifier] = [.command]
+        switch quickCommandText(transcript) {
+        case "next tab", "switch to the next tab":
+            modifiers = [.control]
+            shortcut = ("tab", "next tab.")
+        case "previous tab", "switch to the previous tab":
+            modifiers = [.control, .shift]
+            shortcut = ("tab", "previous tab.")
+        case "new tab", "open a new tab", "open new tab", "press cmd+t", "press command+t", "press command t":
+            shortcut = ("t", "new tab.")
+        case "zoom in":
+            shortcut = ("=", "zooming in.")
+        case "zoom out":
+            shortcut = ("-", "zooming out.")
+        case "reset zoom":
+            shortcut = ("0", "resetting zoom.")
         case "go back", "go back a page":
             shortcut = ("[", "going back.")
         case "go forward", "go forward a page":
@@ -1095,13 +1131,9 @@ nonisolated enum PaceFastActionCommandParser {
         default:
             return nil
         }
-        guard let application = frontmostApplication(), let bundleIdentifier = application.bundleIdentifier,
-            PaceBrowserURLReader.supportsNavigationShortcuts(bundleIdentifier: bundleIdentifier)
-        else { return nil }
         return PaceFastActionParseResult(
             spokenText: shortcut.feedback,
-            executionPlan: .serial(actions: [.pressKey(name: shortcut.key, modifiers: [.command])]),
-            browserProcessIdentifier: application.processIdentifier)
+            executionPlan: .serial(actions: [.pressKey(name: shortcut.key, modifiers: modifiers)]))
     }
 
     private static func normalizeTranscript(_ transcript: String) -> String {

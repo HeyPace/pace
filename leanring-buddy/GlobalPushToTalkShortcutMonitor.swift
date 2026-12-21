@@ -14,6 +14,8 @@ import Foundation
 final class GlobalPushToTalkShortcutMonitor: ObservableObject {
     let shortcutTransitionPublisher = PassthroughSubject<BuddyPushToTalkShortcut.ShortcutTransition, Never>()
 
+    var onStopRequested: (() -> Void)?
+    private var lastEscape: CGEventTimestamp?
     private let shortcutOption: BuddyPushToTalkShortcut.ShortcutOption
     var currentModifierFlags: () -> CGEventFlags = { CGEventSource.flagsState(.combinedSessionState) }
     private(set) var pressStartedAt: Date?
@@ -136,6 +138,7 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
     }
 
     func stop(preservingSimulatedPress: Bool = false) {
+        lastEscape = nil
         cancelPendingRightOptionHold()
         functionPTapGeneration = UUID()
         functionPThread?.cancel()
@@ -168,6 +171,23 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
             return Unmanaged.passUnretained(event)
         }
 
+        if eventType == .keyDown {
+            if event.getIntegerValueField(.keyboardEventKeycode) == 53,
+                event.getIntegerValueField(.keyboardEventAutorepeat) == 0,
+                event.flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty
+            {
+                if let first = lastEscape, event.timestamp > first, event.timestamp - first <= 450_000_000 {
+                    lastEscape = nil
+                    onStopRequested?()
+                } else {
+                    lastEscape = event.timestamp
+                }
+            } else {
+                lastEscape = nil
+            }
+        } else if [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel].contains(eventType) {
+            lastEscape = nil
+        }
         guard !isSimulatedPressActive else { return Unmanaged.passUnretained(event) }
         if shortcutOption == .rightOption {
             handleRightOptionEvent(

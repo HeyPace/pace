@@ -447,6 +447,18 @@ extension CompanionManager {
     }
 
     func bindShortcutTransitions() {
+        globalPushToTalkShortcutMonitor.onStopRequested = { [weak self] in
+            guard let self, voiceState != .idle || activeConversationUserEvent != nil || queuedChatTurnCount > 0
+            else { return }
+            let lease = turnLeaseRegistry.currentLease
+            Task { @MainActor [weak self] in
+                guard let self, turnLeaseRegistry.isCurrent(lease) else { return }
+                queuedChatTurnDrainTask?.cancel()
+                queuedChatTurnDrainTask = nil
+                clearQueuedChatTurns()
+                cancelCurrentTurnFromPanel()
+            }
+        }
         shortcutTransitionCancellable = globalPushToTalkShortcutMonitor
             .shortcutTransitionPublisher
             .map { [weak self] transition in
