@@ -373,7 +373,7 @@ extension CompanionManager {
     func bindVoiceStateObservation() {
         buddyDictationManager.onCaptureFailure = { [weak self] message in self?.handleCaptureWithoutSpeech(message) }
         buddyDictationManager.onDisplayDraft = { [weak self] text in
-            guard let self, self.voiceState != .responding, !text.isEmpty else { return }
+            guard let self, self.voiceState != .responding, !text.isEmpty, self.liveSpeechDraft != text else { return }
             PaceLatencyBudget.shared.mark(.firstDraft)
             self.liveSpeechDraft = text
         }
@@ -449,9 +449,12 @@ extension CompanionManager {
     func bindShortcutTransitions() {
         shortcutTransitionCancellable = globalPushToTalkShortcutMonitor
             .shortcutTransitionPublisher
+            .map { [weak self] transition in
+                (transition, self?.globalPushToTalkShortcutMonitor.pressStartedAt ?? Date())
+            }
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] transition in
-                self?.handleShortcutTransition(transition)
+            .sink { [weak self] event in
+                self?.handleShortcutTransition(event.0, pressedAt: event.1)
             }
 
         // Notch chat shortcut (default `cmd+shift+P`). The publisher
@@ -553,9 +556,10 @@ extension CompanionManager {
         }
     }
 
-    func deferKeyboardPress(threadRootID: String?, maximumWait: Duration = .seconds(8)) {
+    func deferKeyboardPress(threadRootID: String?, pressedAt: Date = Date(), maximumWait: Duration = .seconds(8)) {
         clearDeferredKeyboardPress()
-        let press = DeferredKeyboardPress(threadRootID: threadRootID, deadline: .now + maximumWait)
+        let press = DeferredKeyboardPress(
+            pressedAt: pressedAt, threadRootID: threadRootID, deadline: .now + maximumWait)
         deferredKeyboardPress = press
         keyboardCaptureHint = .waiting
         deferredPressDeadlineTask = Task { @MainActor [weak self] in
@@ -616,12 +620,13 @@ extension CompanionManager {
                 globalPushToTalkShortcutMonitor.isShortcutCurrentlyPressed,
                 !globalPushToTalkShortcutMonitor.isSimulatedPressActive, currentDictationTrigger == .keyboard
             else { return }
-            handleShortcutTransition(.pressed, resuming: press)
+            handleShortcutTransition(.pressed, pressedAt: press.pressedAt, resuming: press)
         }
     }
 
     func handleShortcutTransition(
-        _ transition: BuddyPushToTalkShortcut.ShortcutTransition, resuming deferredPress: DeferredKeyboardPress? = nil
+        _ transition: BuddyPushToTalkShortcut.ShortcutTransition, pressedAt: Date = Date(),
+        resuming deferredPress: DeferredKeyboardPress? = nil
     ) {
         switch transition {
         case .pressed:
@@ -642,7 +647,7 @@ extension CompanionManager {
                 if buddyDictationManager.isFinalizingTranscript, currentDictationTrigger == .keyboard,
                     !globalPushToTalkShortcutMonitor.isSimulatedPressActive
                 {
-                    deferKeyboardPress(threadRootID: voiceThreadRootID)
+                    deferKeyboardPress(threadRootID: voiceThreadRootID, pressedAt: pressedAt)
                 }
                 return
             }
@@ -739,9 +744,9 @@ extension CompanionManager {
 
             print("🎙️ PTT pressed — starting dictation (trigger=\(currentDictationTrigger))")
             // Stamp PTT press for STT latency measurement.
-            pttPressedAt = Date()
+            pttPressedAt = pressedAt
             // Start a per-turn latency budget tracker.
-            PaceLatencyBudget.shared.startTurn(trigger: .pushToTalk)
+            PaceLatencyBudget.shared.startTurn(trigger: .pushToTalk, pressedAt: pressedAt)
             prewarmFastAnswerCredentialsIfNeeded()
             if usesGlimmerForEverydayAnswers { PaceGlimmerRuntime.shared.preload() }
             // Fire the screen-context pre-warm in parallel with dictation.

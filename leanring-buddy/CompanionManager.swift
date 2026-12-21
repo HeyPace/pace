@@ -899,6 +899,7 @@ final class CompanionManager: ObservableObject {
     @Published var currentRequestStartedAt: Date?
     var ignoresRejectedPracticeShortcutRelease = false
     struct DeferredKeyboardPress {
+        let pressedAt: Date
         let identifier = UUID()
         let threadRootID: String?
         let deadline: ContinuousClock.Instant

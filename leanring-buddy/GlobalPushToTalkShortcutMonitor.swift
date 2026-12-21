@@ -16,6 +16,7 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
 
     private let shortcutOption: BuddyPushToTalkShortcut.ShortcutOption
     var currentModifierFlags: () -> CGEventFlags = { CGEventSource.flagsState(.combinedSessionState) }
+    private(set) var pressStartedAt: Date?
     private var rightOptionHoldTask: Task<Void, Never>?
     private var functionPThread: Thread?
     private var functionPTapGeneration = UUID()
@@ -46,6 +47,7 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
         guard !isShortcutCurrentlyPressed else { return }
         isShortcutCurrentlyPressed = true
         isSimulatedPressActive = true
+        pressStartedAt = Date()
         shortcutTransitionPublisher.send(.pressed)
     }
 
@@ -209,12 +211,13 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
         }
         guard !isShortcutCurrentlyPressed, rightOptionHoldTask == nil else { return }
         // Let normal key combinations arrive before opening the microphone.
+        let pressedAt = Date()
         rightOptionHoldTask = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
             guard let self, !Task.isCancelled else { return }
             self.rightOptionHoldTask = nil
             guard !self.isSimulatedPressActive else { return }
-            self.publishHardwareTransition(.pressed)
+            self.publishHardwareTransition(.pressed, pressedAt: pressedAt)
         }
     }
 
@@ -256,7 +259,9 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
         publishHardwareTransition(transition)
     }
 
-    private func publishHardwareTransition(_ transition: BuddyPushToTalkShortcut.ShortcutTransition) {
+    private func publishHardwareTransition(
+        _ transition: BuddyPushToTalkShortcut.ShortcutTransition, pressedAt: Date = Date()
+    ) {
         switch transition {
         case .none:
             break
@@ -264,6 +269,7 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
             guard !isShortcutCurrentlyPressed else { return }
             isShortcutCurrentlyPressed = true
             isSimulatedPressActive = false
+            pressStartedAt = pressedAt
             shortcutTransitionPublisher.send(.pressed)
             recordHardwareTransition("keyboard_pressed")
         case .released, .cancelled:

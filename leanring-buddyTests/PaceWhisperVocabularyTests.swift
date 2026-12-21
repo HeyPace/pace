@@ -26,6 +26,39 @@ struct PaceWhisperVocabularyTests {
         #expect(schedule.delivery(sampleCount: 20_480) == .regular)
     }
 
+    @Test func missedDraftGetsBoundedRetriesWithoutMovingRegularDeadlines() {
+        var schedule = PaceDraftSchedule(earlyEnglishPreview: true)
+        #expect(schedule.delivery(sampleCount: 5_120) == .display)
+        #expect(schedule.delivery(sampleCount: 7_167) == nil)
+        #expect(schedule.delivery(sampleCount: 7_168) == .display)
+        #expect(schedule.delivery(sampleCount: 9_216) == nil)
+        #expect(schedule.delivery(sampleCount: 10_240) == .display)
+        #expect(schedule.delivery(sampleCount: 12_288) == .display)
+        schedule.receivedFirstWord()
+        #expect(schedule.delivery(sampleCount: 14_336) == nil)
+        #expect(schedule.delivery(sampleCount: 15_360) == .display)
+        #expect(schedule.delivery(sampleCount: 20_480) == .regular)
+        #expect(schedule.delivery(sampleCount: 25_600) == .display)
+        #expect(schedule.delivery(sampleCount: 30_720) == .display)
+        #expect(schedule.delivery(sampleCount: 35_840) == .display)
+        #expect(schedule.delivery(sampleCount: 40_960) == .regular)
+        #expect(schedule.delivery(sampleCount: 46_080) == nil)
+    }
+
+    @Test func sustainedSilenceStopsExtraProbesAndCannotProduceSpeechOnset() throws {
+        var schedule = PaceDraftSchedule(earlyEnglishPreview: true)
+        #expect(schedule.delivery(sampleCount: 40_960) == .regular)
+        #expect(schedule.delivery(sampleCount: 48_000) == nil)
+        let silence = Array(repeating: Float.zero, count: 16_000)
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/pace-command-speech.wav")
+        let speech = try PaceAudioFileTranscriber.decodeAudioToMonoFloatSamplesAt16kHz(fileURL: file)
+        let silentOnset = try PaceSileroSpeechDetector.speechStart(in: silence)
+        let delayedOnset = try #require(try PaceSileroSpeechDetector.speechStart(in: silence + speech))
+        #expect(silentOnset == nil)
+        #expect(delayedOnset >= silence.count - 576)
+    }
+
     @Test func earlyDraftsDoNotAdvanceRegularHypotheses() {
         var schedule = PaceDraftSchedule()
         #expect(schedule.delivery(sampleCount: 10_239) == nil)
@@ -141,6 +174,11 @@ struct PaceWhisperVocabularyTests {
             .appendingPathComponent("Fixtures/pace-command-speech.wav")
         let speech = try PaceAudioFileTranscriber.decodeAudioToMonoFloatSamplesAt16kHz(fileURL: file)
         let silence = Array(repeating: Float.zero, count: 8_000)
+        let initialSpeech = try PaceSileroSpeechDetector.containsSpeech(in: speech)
+        let silenceAfterSpeech = try PaceSileroSpeechDetector.containsSpeech(in: silence)
+        let speechAfterSilence = try PaceSileroSpeechDetector.containsSpeech(in: speech)
+        #expect(initialSpeech && !silenceAfterSpeech && speechAfterSilence)
+
         try await withThrowingTaskGroup(of: Void.self) { group in
             for _ in 0..<4 {
                 group.addTask {
