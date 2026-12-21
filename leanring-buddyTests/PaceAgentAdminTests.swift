@@ -132,8 +132,9 @@ final class PaceAgentAdminTests: XCTestCase {
             let shortcut = PaceFastActionCommandParser.parseBrowserNavigation(
                 transcript: phrase, frontmostApplication: { ("com.apple.Safari", 42) })
             XCTAssertEqual(shortcut?.browserProcessIdentifier, 42)
-            XCTAssertNil(PaceFastActionCommandParser.parseBrowserNavigation(
-                transcript: phrase, frontmostApplication: { ("com.apple.Terminal", 43) }))
+            XCTAssertNil(
+                PaceFastActionCommandParser.parseBrowserNavigation(
+                    transcript: phrase, frontmostApplication: { ("com.apple.Terminal", 43) }))
         }
         XCTAssertNil(PaceFastActionCommandParser.browserShortcut("next tab and send a message"))
         XCTAssertNil(PaceFastActionCommandParser.parse(transcript: "scroll down a bit", isFinalTranscript: false))

@@ -1664,7 +1664,8 @@ extension CompanionManager {
         guard isActiveTurn(turnLease) else { return }
         let previousScroll = previousQuickScroll
         previousQuickScroll = nil
-        let allowsQuickCommands = activeConversationLanguageMode == .standard && screenSuggestionContext == nil
+        let allowsQuickCommands =
+            activeConversationLanguageMode == .standard && screenSuggestionContext == nil
             && activeSkillRun == nil && catalogSelection == nil
         if allowsQuickCommands, showQuickCommandHelp(transcript) { return }
         if catalogSelection == nil, await handleSpokenPowerRecoveryIfNeeded(transcript) { return }
@@ -1988,7 +1989,9 @@ extension CompanionManager {
         guard isActiveTurn(turnLease) else { return }
         if allowsQuickCommands,
             handleQuickCommand(transcript, previousScroll: previousScroll, turnID: acceptedTurnIdentifier)
-        { return }
+        {
+            return
+        }
 
         // Visual find: "find <text> on screen" / "show me where <text> is".
         // Deterministic OCR-grounded text search — screenshot → Vision OCR

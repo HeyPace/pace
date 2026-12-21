@@ -572,9 +572,10 @@ extension CompanionManager {
             responseOverlayManager.hideOverlay()
         }
         currentResponseTask = Task {
+            guard !Task.isCancelled else { return }
             voiceState = .responding
             await streamingSentenceTTSPipeline.flushFinal(finalSpokenText: spokenSummary ?? spokenText)
-            while ttsClient.isPlaying {
+            while !Task.isCancelled && ttsClient.isPlaying {
                 try? await Task.sleep(nanoseconds: 80_000_000)
             }
             guard !Task.isCancelled else { return }
