@@ -71,7 +71,7 @@ def summarize(lines):
             _, index, kind, elapsed, text = line.split("|", 4)
             events[int(index)].append((kind, int(elapsed), words(text)))
     stable, second, release = [], [], []
-    wrong_first = misses = wrong_final = ready = 0
+    wrong_first = misses = wrong_final = ready = final_only = 0
     print("case  first stable release  first and final differences")
     for index, ((voice, delay, _, reference), rows) in enumerate(zip(CASES, events)):
         if not rows or rows[-1][0] != "final" or any(row[0] != "draft" for row in rows[:-1]):
@@ -80,7 +80,9 @@ def summarize(lines):
         release.append(rows[-1][1])
         wrong_final += rows[-1][2] != target
         ready += len(rows) > 1 and rows[-2][2] == target and rows[-1][2] == target
-        wrong_first += rows[0][2][:1] != target[:1]
+        final_only += len(rows) == 1
+        incorrect_draft = len(rows) > 1 and rows[0][2][:1] != target[:1]
+        wrong_first += incorrect_draft
         since = stable_prefix(rows, target, 1)
         pair = stable_prefix(rows, target, 2)
         if pair is not None:
@@ -91,9 +93,9 @@ def summarize(lines):
             stable.append(since)
         first = rows[0][1] if len(rows) > 1 else "-"
         print(f"{index:4} {first:6} {str(since):>6} {release[-1]:7}  {voice} +{delay}ms",
-              rows[0][2][:1] if rows[0][2][:1] != target[:1] else "",
+              rows[0][2][:1] if incorrect_draft else "",
               " ".join(rows[-1][2]) if rows[-1][2] != target else "")
-    print(f"{len(CASES)} clips, {wrong_first} wrong first, {misses} no stable first word before final,"
+    print(f"{len(CASES)} clips, {final_only} final only, {wrong_first} wrong first, {misses} no stable first word before final,"
           f" {wrong_final} wrong final")
     print(f"{ready}/{len(CASES)} complete correct drafts retained through finalization")
     for label, values in [("Stable first word", stable), ("Stable two words", second), ("Release to final", release)]:

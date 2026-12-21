@@ -45,6 +45,22 @@ struct PaceWhisperVocabularyTests {
         #expect(schedule.delivery(sampleCount: 46_080) == nil)
     }
 
+    @Test func delayedTapDoesNotShiftLaterIntermediateDrafts() {
+        var schedule = PaceDraftSchedule(earlyEnglishPreview: true)
+        schedule.receivedFirstWord()
+        #expect(schedule.delivery(sampleCount: 10_240) == .display)
+        #expect(schedule.delivery(sampleCount: 17_408) == .display)
+        #expect(schedule.delivery(sampleCount: 20_480) == .regular)
+        #expect(schedule.delivery(sampleCount: 25_600) == .display)
+
+        var packetSchedule = PaceDraftSchedule(earlyEnglishPreview: true)
+        packetSchedule.receivedFirstWord()
+        let ticks = stride(from: 341, through: 41_500, by: 341).filter {
+            packetSchedule.delivery(sampleCount: $0) == .display
+        }
+        #expect(ticks == [31, 46, 76, 93, 106].map { $0 * 341 })
+    }
+
     @Test func sustainedSilenceStopsExtraProbesAndCannotProduceSpeechOnset() throws {
         var schedule = PaceDraftSchedule(earlyEnglishPreview: true)
         #expect(schedule.delivery(sampleCount: 40_960) == .regular)
