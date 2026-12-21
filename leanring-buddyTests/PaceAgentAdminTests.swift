@@ -90,6 +90,10 @@ final class PaceAgentAdminTests: XCTestCase {
         let planner = PacePowerManagerTests.Author()
         manager.plannerClient = planner
         manager.textOnlyPlannerClient = planner
+        var staleScroll = PaceScrollContinuation(direction: .down, windowNumber: 1, threadID: "other")
+        XCTAssertFalse(manager.handleQuickCommand("again", previousScroll: staleScroll, turnID: nil))
+        staleScroll = PaceScrollContinuation(direction: .down, windowNumber: 1, threadID: nil, expires: .now)
+        XCTAssertFalse(manager.handleQuickCommand("a little more", previousScroll: staleScroll, turnID: nil))
         let classifier = LaunchClassifier()
         manager.intentClassifier = classifier
         manager.captureScreensForPlanner = {
