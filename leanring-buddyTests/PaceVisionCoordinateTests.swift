@@ -30,9 +30,55 @@ struct PaceVisionCoordinateTests {
     }
 
     @Test func rejectInvalidGeometryInsteadOfGuessing() {
-        for box in [[1, 2], [-1, 0, 90, 90], [0, 0, 1001, 2], [3, 0, 2, 4], [0, 2, 3, 2]] {
+        for box in [
+            [1, 2], [1, 2, 3, 4, 5], [1, 1, 1, 4], [1, 3, 4, 2], [-1, 0, 90, 90], [0, 0, 1001, 2], [3, 0, 2, 4],
+            [0, 2, 3, 2],
+        ] {
             #expect(throws: PaceMLXScreenAnalysisError.self) {
                 try Client.pixelAnalysis(sample(box), model: model, width: 1280, height: 720)
+            }
+        }
+    }
+
+    @Test func decodedMixedBoxesFailTogether() throws {
+        let prompt = Client.instruction(for: model)
+        #expect(prompt.contains("four unquoted integers"))
+        #expect(prompt.contains("0–1000"))
+        #expect(!prompt.contains("screen pixels"))
+        let message =
+            #"{"elements":[{"label":"A","role":"button","bbox":[0,0,500,500]},{"label":"B","role":"button","bbox":[300,100,300,150]}]}"#
+        let mixed = try Client.parseVLMResponseToScreenAnalysis(message)
+        #expect(throws: PaceMLXScreenAnalysisError.self) {
+            try Client.pixelAnalysis(mixed, model: model, width: 800, height: 600)
+        }
+        let valid = try Client.parseVLMResponseToScreenAnalysis(
+            message.replacingOccurrences(of: "300,150", with: "400,150"))
+        let mapped = try Client.pixelAnalysis(valid, model: model, width: 800, height: 600)
+        #expect(mapped.elements.map { $0.bbox } == [[0, 0, 400, 300], [240, 60, 80, 30]])
+    }
+
+    @Test func invalidImageDimensionsEvenWithoutElements() {
+        let empty = LocalVLMScreenAnalysis(elements: [], description: "")
+        for (width, height) in [(0, 1), (1, -1), (Int.max, 10)] {
+            #expect(throws: PaceMLXScreenAnalysisError.self) {
+                try Client.pixelAnalysis(empty, model: model, width: width, height: height)
+            }
+        }
+    }
+
+    @Test func quotedCoordinateIsOnlyAcceptedForBundledQwen() throws {
+        let json = #"{"elements":[{"label":"684","role":"button","bbox":["684",774,958,926]}]}"#
+        let decoded = try Client.parseVLMResponseToScreenAnalysis(json, model: model)
+        let mapped = try Client.pixelAnalysis(decoded, model: model, width: 1280, height: 800)
+        #expect(mapped.elements.first?.label == "684")
+        #expect(mapped.elements.first?.bbox == [875, 619, 352, 122])
+        #expect(throws: PaceMLXScreenAnalysisError.self) {
+            try Client.parseVLMResponseToScreenAnalysis(json, model: "other")
+        }
+        for invalid in ["-1", "1001", "42px", "1.0", "4,5", "", "1e2"] {
+            #expect(throws: PaceMLXScreenAnalysisError.self) {
+                try Client.parseVLMResponseToScreenAnalysis(
+                    json.replacingOccurrences(of: "684", with: invalid), model: model)
             }
         }
     }

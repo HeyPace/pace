@@ -126,7 +126,7 @@ final class PaceMLXScreenAnalysisClient: PaceScreenAnalysisClient, @unchecked Se
                 )
             }
 
-            let analysis = try Self.parseVLMResponseToScreenAnalysis(modelResponseText)
+            let analysis = try Self.parseVLMResponseToScreenAnalysis(modelResponseText, model: modelIdentifier)
             return try Self.pixelAnalysis(analysis, model: modelIdentifier, width: width, height: height)
         #else
             _ = (screenshotImageData, userIntent)
@@ -143,10 +143,15 @@ final class PaceMLXScreenAnalysisClient: PaceScreenAnalysisClient, @unchecked Se
         _ analysis: LocalVLMScreenAnalysis, model: String, width: Int, height: Int
     ) throws -> LocalVLMScreenAnalysis {
         guard model == cornerModel else { return analysis }
+        guard (1...Int.max / 1001).contains(width), (1...Int.max / 1001).contains(height) else {
+            throw PaceMLXScreenAnalysisError.unableToDecodeImageData
+        }
+        // A partially remapped screen can break element numbering. Reject it
+        // as a unit so the caller can fall back to OCR without logging user text.
         let elements = try analysis.elements.map { element in
             let box = element.bbox
             guard box.count == 4, box.allSatisfy({ (0...1000).contains($0) }),
-                box[0] < box[2], box[1] < box[3], width > 0, height > 0
+                box[0] < box[2], box[1] < box[3]
             else {
                 throw PaceMLXScreenAnalysisError.inferenceFailed(
                     underlyingErrorDescription: "Invalid normalized vision bounding box")
@@ -199,22 +204,43 @@ final class PaceMLXScreenAnalysisClient: PaceScreenAnalysisClient, @unchecked Se
         return "\(intentLine)\n\nAnalyse the screenshot and return the JSON element map."
     }
 
-    /// Try to parse the model's raw text into a LocalVLMScreenAnalysis.
-    /// First attempts strict JSON decode; on failure scans for a JSON
-    /// object inside the text (handles the "model added a stray prose
-    /// preamble" case the HTTP client also has to deal with).
-    nonisolated static func parseVLMResponseToScreenAnalysis(_ rawText: String) throws -> LocalVLMScreenAnalysis {
-        let decoder = JSONDecoder()
-        if let bytes = rawText.data(using: .utf8),
-            let decoded = try? decoder.decode(LocalVLMScreenAnalysis.self, from: bytes)
-        {
-            return decoded
+    // Qwen sometimes quotes a single coordinate in an otherwise numeric array.
+    // Repair only decimal strings in four-slot boxes, never labels or free text.
+    private nonisolated static func numericBoxes(_ data: Data) -> Data? {
+        guard var screen = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            var elements = screen["elements"] as? [[String: Any]]
+        else { return nil }
+        var changed = false
+        for index in elements.indices {
+            guard var box = elements[index]["bbox"] as? [Any], box.count == 4 else { return nil }
+            for i in box.indices {
+                guard let text = box[i] as? String else { continue }
+                guard (1...4).contains(text.utf8.count), text.utf8.allSatisfy({ (48...57).contains($0) }),
+                    let value = Int(text), value <= 1000
+                else { return nil }
+                box[i] = value
+                changed = true
+            }
+            elements[index]["bbox"] = box
         }
-        // Regex-extract the first {...} that looks like an analysis
-        // object. Same fallback shape as the HTTP client.
-        if let bracedSubstring = extractFirstJSONObjectSubstring(in: rawText),
-            let bytes = bracedSubstring.data(using: .utf8),
-            let decoded = try? decoder.decode(LocalVLMScreenAnalysis.self, from: bytes)
+        guard changed else { return nil }
+        screen["elements"] = elements
+        return try? JSONSerialization.data(withJSONObject: screen)
+    }
+
+    nonisolated static func parseVLMResponseToScreenAnalysis(
+        _ rawText: String, model: String? = nil
+    ) throws -> LocalVLMScreenAnalysis {
+        let decoder = JSONDecoder()
+        func decode(_ text: String) -> LocalVLMScreenAnalysis? {
+            let bytes = Data(text.utf8)
+            if let decoded = try? decoder.decode(LocalVLMScreenAnalysis.self, from: bytes) { return decoded }
+            guard model == cornerModel, let repaired = numericBoxes(bytes) else { return nil }
+            return try? decoder.decode(LocalVLMScreenAnalysis.self, from: repaired)
+        }
+        if let decoded = decode(rawText) { return decoded }
+        if let object = extractFirstJSONObjectSubstring(in: rawText), object != rawText,
+            let decoded = decode(object)
         {
             return decoded
         }
@@ -258,20 +284,16 @@ final class PaceMLXScreenAnalysisClient: PaceScreenAnalysisClient, @unchecked Se
             return (.ciImage(ciImage), cgImage.width, cgImage.height)
         }
 
-        /// Single per-process model container. The 4B Qwen3-VL assets
-        /// are ~2.5 GB dequantised; loading them multiple times would
-        /// blow memory.
-        private static var cachedModelContainer: ModelContainer?
+        /// Keep only the last vision model. Its weights must match the prompt and box format.
+        private static var cachedModelContainer: (identifier: String, container: ModelContainer)?
         private static let modelLoadLock = NSLock()
 
         private static func sharedModelContainer(
             modelIdentifier: String,
             progressHandler: @Sendable @escaping (Progress) -> Void = { _ in }
         ) async throws -> ModelContainer {
-            modelLoadLock.lock()
-            let cached = cachedModelContainer
-            modelLoadLock.unlock()
-            if let cached { return cached }
+            let cached = modelLoadLock.withLock { cachedModelContainer }
+            if let cached, cached.identifier == modelIdentifier { return cached.container }
 
             let factory = VLMModelFactory.shared
             let configuration = ModelConfiguration(id: modelIdentifier)
@@ -282,9 +304,7 @@ final class PaceMLXScreenAnalysisClient: PaceScreenAnalysisClient, @unchecked Se
                 progressHandler: progressHandler
             )
 
-            modelLoadLock.lock()
-            cachedModelContainer = loaded
-            modelLoadLock.unlock()
+            modelLoadLock.withLock { cachedModelContainer = (modelIdentifier, loaded) }
             return loaded
         }
     #endif
