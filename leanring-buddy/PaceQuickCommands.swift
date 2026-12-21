@@ -32,9 +32,11 @@ extension CompanionManager {
         }
         for prefix in ["preview", "dry run", "dry-run"] where command == prefix || command.hasPrefix(prefix + " ") {
             let request = String(command.dropFirst(prefix.count))
-            let preview = PaceFastActionCommandParser.browserShortcut(request)
+            let preview =
+                PaceFastActionCommandParser.browserShortcut(request)
                 ?? PaceFastActionCommandParser.parse(transcript: request)
-            let message = preview.map { "Preview only. \($0.executionPlan.approvalSummary)" }
+            let message =
+                preview.map { "Preview only. \($0.executionPlan.approvalSummary)" }
                 ?? "Nothing ran. I can preview quick commands like “open Safari”."
             handleImmediateLocalModeResponse(transcript: transcript, spokenText: message)
             return true
@@ -48,8 +50,9 @@ extension CompanionManager {
         var window: Int?
         if let previousScroll, ["again", "scroll again", "a little more"].contains(command) {
             window = actionExecutor.frontmostWindowNumberUnderPointer()
-            guard let repeatScroll = previousScroll.repeatScroll(
-                command, window: window, thread: activeConversationUserEvent?.threadRootID)
+            guard
+                let repeatScroll = previousScroll.repeatScroll(
+                    command, window: window, thread: activeConversationUserEvent?.threadRootID)
             else {
                 handleImmediateLocalModeResponse(
                     transcript: transcript, spokenText: "Point at the active window and say scroll up or scroll down.")
@@ -57,12 +60,13 @@ extension CompanionManager {
             }
             result = repeatScroll
         } else if PaceFastActionCommandParser.browserShortcut(transcript) != nil {
-            guard let navigation = PaceFastActionCommandParser.parseBrowserNavigation(
-                transcript: transcript,
-                frontmostApplication: {
-                    guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
-                    return (app.bundleIdentifier, app.processIdentifier)
-                })
+            guard
+                let navigation = PaceFastActionCommandParser.parseBrowserNavigation(
+                    transcript: transcript,
+                    frontmostApplication: {
+                        guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
+                        return (app.bundleIdentifier, app.processIdentifier)
+                    })
             else {
                 handleImmediateLocalModeResponse(
                     transcript: transcript, spokenText: "Switch to a supported browser first, then try again.")
@@ -75,7 +79,7 @@ extension CompanionManager {
                 let action = parsed.executionPlan.flattenedActions.first
             else { return false }
             switch action {
-            case .openURL, .openApplication, .adjustVolume, .adjustBrightness, .controlMusic, .snapWindow:
+            case .openURL, .openBrowser, .openApplication, .adjustVolume, .adjustBrightness, .controlMusic, .snapWindow:
                 break
             case .scroll:
                 window = actionExecutor.frontmostWindowNumberUnderPointer()
