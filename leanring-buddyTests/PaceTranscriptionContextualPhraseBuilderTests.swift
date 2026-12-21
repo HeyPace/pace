@@ -38,7 +38,8 @@ struct PaceTranscriptionContextualPhraseBuilderTests {
         let phrases = PaceTranscriptionContextualPhraseBuilder.phrasesForCurrentTurn(
             frontmostApplicationName: "Cursor", additionalTerms: names, compactEnglishPrompt: true)
         #expect(Array(phrases.prefix(names.count + 1)) == ["Pace"] + names)
-        #expect(phrases.contains("Cursor") && phrases.contains("Hacker News") && phrases.contains("GitHub"))
+        #expect(phrases.contains("Cursor") && phrases.contains("Hacker News"))
+        #expect(phrases.contains("GitHub pull requests"))
         #expect(!phrases.contains("open_app"))
     }
 

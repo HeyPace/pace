@@ -19,18 +19,14 @@ enum PaceTranscriptionContextualPhraseBuilder {
         var candidatePhrases: [String] = [
             "Pace",
             "Hacker News",
-            "GitHub",
             "GitHub pull requests",
-            "Raycast",
-            "LM Studio",
-            "Qwen",
-            "Qwen three",
-            "WhisperKit",
         ]
 
         // Whisper decodes prompt tokens on every pass, including after release.
         if !compactEnglishPrompt {
+            candidatePhrases.insert("GitHub", at: 2)
             candidatePhrases += [
+                "Raycast", "LM Studio", "Qwen", "Qwen three", "WhisperKit",
                 "ScreenCaptureKit", "SwiftUI", "AppKit", "Accessibility", "AX", "Finder", "Notes",
                 "Mail", "Calendar", "Reminders", "Things", "Shortcuts", "Messages",
             ]
