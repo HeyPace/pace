@@ -54,3 +54,20 @@ assert.doesNotMatch(bundle.description, /bundled local models for planning, scre
 
 assert.equal(descriptionFromMarkdown("<!-- internal -->\n\nRead [PROJECT_STATUS.md](../PROJECT_STATUS.md) and `SETUP_LOCAL.md`.", "Title"), "Read PROJECT_STATUS.md and SETUP_LOCAL.md.");
 for (const route of routes) assert.ok(!route.description.includes("<!--"), route.path);
+
+// The manual bundle link should open a question, never a purchase commitment.
+if (bundle.description.includes("Opening the email does not place an order")) {
+  const links = pricing.match(/<a\b[^>]*data-pace-email="purchase"[^>]*>/g) ?? [];
+  assert.equal(links.length, 1);
+  const href = links[0].match(/href="([^"]+)"/)[1].replaceAll("&amp;", "&");
+  const inquiry = new URL(href);
+  assert.equal(inquiry.protocol, "mailto:");
+  assert.equal(inquiry.searchParams.get("subject"), "Before I buy Pace ($29)");
+  const body = inquiry.searchParams.get("body");
+  assert.match(body, /What does the \$29 local model bundle add to the free preview/);
+  assert.match(body, /Which files would I receive/);
+  assert.match(body, /Mac model/);
+  const markdown = await readFile(resolve(root, "pricing.md"), "utf8");
+  assert.ok(markdown.includes(`[Ask about the bundle](${href})`));
+  assert.match(markdown, /### What to confirm/);
+}
