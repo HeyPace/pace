@@ -1,5 +1,6 @@
 import Combine
 import CoreGraphics
+import Foundation
 import Testing
 @testable import Pace
 
@@ -49,8 +50,12 @@ struct GlobalPushToTalkShortcutMonitorTests {
         try await Task.sleep(for: .milliseconds(240))
         #expect(transitions.isEmpty)
 
+        #expect(monitor.pressStartedAt == nil)
         monitor.handleRightOptionEvent(.flagsChanged, keyCode: 61, flags: rightOption)
+        let afterPress = Date()
         try await Task.sleep(for: .milliseconds(240))
+        let started = try #require(monitor.pressStartedAt)
+        #expect(started <= afterPress)
         monitor.handleRightOptionEvent(.leftMouseDown, keyCode: 0, flags: rightOption)
         monitor.handleRightOptionEvent(.flagsChanged, keyCode: 61, flags: [])
         #expect(transitions == [.pressed, .cancelled])

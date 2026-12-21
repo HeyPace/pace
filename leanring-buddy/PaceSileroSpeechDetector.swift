@@ -12,7 +12,15 @@ nonisolated enum PaceSileroSpeechDetector {
     static func containsSpeech(
         in samples: [Float], minimumProbability: Float = 0.35, minimumConsecutiveFrames: Int = 2
     ) throws -> Bool {
-        guard !samples.isEmpty else { return false }
+        let onset = try speechStart(
+            in: samples, minimumProbability: minimumProbability, minimumConsecutiveFrames: minimumConsecutiveFrames)
+        return onset != nil
+    }
+
+    static func speechStart(
+        in samples: [Float], minimumProbability: Float = 0.35, minimumConsecutiveFrames: Int = 2
+    ) throws -> Int? {
+        guard !samples.isEmpty else { return nil }
         let cached = lock.withLock {
             defer { idleDetector = nil }
             return idleDetector
@@ -30,7 +38,7 @@ nonisolated enum PaceSileroSpeechDetector {
 
     private static func detectSpeech(
         in samples: [Float], detector: SileroVAD, minimumProbability: Float, minimumConsecutiveFrames: Int
-    ) throws -> Bool {
+    ) throws -> Int? {
         var speechFrames = 0
         var offset = 0
         while offset < samples.count {
@@ -39,9 +47,11 @@ nonisolated enum PaceSileroSpeechDetector {
             chunk.append(contentsOf: repeatElement(0, count: SileroVAD.chunkSize - chunk.count))
             let probability = try detector.process(chunk)
             speechFrames = probability >= minimumProbability ? speechFrames + 1 : 0
-            if speechFrames >= minimumConsecutiveFrames { return true }
+            if speechFrames >= minimumConsecutiveFrames {
+                return offset - (speechFrames - 1) * SileroVAD.chunkSize
+            }
             offset = end
         }
-        return false
+        return nil
     }
 }

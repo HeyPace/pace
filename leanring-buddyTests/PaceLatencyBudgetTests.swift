@@ -18,8 +18,9 @@ struct PaceLatencyBudgetTests {
 
     @Test
     func turnBudget_startsAtPttPress() {
-        let turn = TurnBudget(trigger: .pushToTalk)
-        #expect(turn.timestamps[.pttPress] != nil)
+        let pressedAt = Date().addingTimeInterval(-0.18)
+        let turn = PaceLatencyBudget().startTurn(trigger: .pushToTalk, pressedAt: pressedAt)
+        #expect(turn.timestamps[.pttPress] == pressedAt)
         #expect(turn.isFinished == false)
     }
 

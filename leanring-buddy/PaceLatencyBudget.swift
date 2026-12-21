@@ -43,9 +43,9 @@ final class PaceLatencyBudget {
     // MARK: - Turn lifecycle
 
     /// Start a new turn. Called at PTT press.
-    func startTurn(trigger: TurnBudget.TurnTrigger) -> TurnBudget {
+    func startTurn(trigger: TurnBudget.TurnTrigger, pressedAt: Date = Date()) -> TurnBudget {
         if let currentTurn { record(currentTurn, outcome: .replaced) }
-        let turn = TurnBudget(trigger: trigger)
+        let turn = TurnBudget(trigger: trigger, pressedAt: pressedAt)
         currentTurn = turn
         return turn
     }
@@ -161,9 +161,9 @@ final class TurnBudget {
     private(set) var timestamps: [Stage: Date] = [:]
     private(set) var isFinished: Bool = false
 
-    init(trigger: TurnTrigger) {
+    init(trigger: TurnTrigger, pressedAt: Date = Date()) {
         self.trigger = trigger
-        timestamps[.pttPress] = Date()
+        timestamps[.pttPress] = pressedAt
     }
 
     func mark(_ stage: Stage) {

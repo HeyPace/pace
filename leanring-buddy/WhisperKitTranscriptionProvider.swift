@@ -246,17 +246,39 @@ nonisolated struct PaceDraftSchedule {
     // 16 kHz mono. Extra decodes are display-only, never speculation or timeout input.
     static let firstWordSamples = 3_840
     private var nextSample: Int
+    private var nextRecoverySample: Int?
+    private(set) var awaitsFirstWord: Bool
+    private var nextIntermediateSample: Int?
 
     init(earlyEnglishPreview: Bool = false) {
+        awaitsFirstWord = earlyEnglishPreview
+        nextIntermediateSample = earlyEnglishPreview ? 15_360 : nil
         nextSample = earlyEnglishPreview ? Self.firstWordSamples : 10_240
     }
     private var nextRegularSample = 19_200
 
     mutating func receivedFirstWord() {
-        nextSample = 10_240
+        awaitsFirstWord = false
+        nextRecoverySample = nil
+        nextSample = max(nextSample, 10_240)
     }
 
+    // Recover between existing deadlines only. Never advance a regular hypothesis.
     mutating func delivery(sampleCount: Int) -> Delivery? {
+        if let intermediate = nextIntermediateSample, sampleCount >= intermediate {
+            nextIntermediateSample = sampleCount < 32_000 ? sampleCount + 10_240 : nil
+            if !awaitsFirstWord, nextSample - sampleCount >= 2_048 {
+                return .display
+            }
+        }
+        if awaitsFirstWord, sampleCount >= 5_120, sampleCount < 48_000 {
+            if sampleCount >= nextSample {
+                nextRecoverySample = sampleCount + 2_048
+            } else if let recovery = nextRecoverySample, sampleCount >= recovery, nextSample - sampleCount >= 1_536 {
+                nextRecoverySample = sampleCount + 2_048
+                return .display
+            }
+        }
         guard sampleCount >= nextSample else { return nil }
         if sampleCount < 5_120 {
             nextSample = 5_120
@@ -382,6 +404,7 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
         let snapshot = samples
         let publish = delivery == .regular ? onTranscriptUpdate : displayDraftHandler
         guard let publish else { return }
+        let waitingForFirstWord = schedule.awaitsFirstWord
         isTranscribing = true
         partialTask = Task { [weak self] in
             guard let self else { return }
@@ -402,8 +425,19 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
                     // WhisperKit otherwise skips subsecond windows. Keep final decoding independent.
                     if snapshot.count <= 16_000 { options.windowClipTime = 0.25 }
                     options.promptTokens = options.promptTokens.map { Array($0.prefix(32)) }
+                    if options.language == "en" {
+                        options.temperatureFallbackCount = 0
+                        options.withoutTimestamps = true
+                    }
                 }
-                let text = try await Self.transcribe(audio, pipeline: self.pipeline, decodingOptions: options)
+                if waitingForFirstWord {
+                    guard let onset = try PaceSileroSpeechDetector.speechStart(in: audio) else { return }
+                    let requiredSamples = delivery == .firstWord ? 2_880 : 4_480
+                    guard audio.count - onset >= requiredSamples else { return }
+                } else {
+                    guard try PaceSileroSpeechDetector.containsSpeech(in: audio) else { return }
+                }
+                let text = try await Self.decode(audio, pipeline: self.pipeline, options: options)
                 guard !Task.isCancelled, !text.isEmpty, self.sampleLock.withLock({ !self.finalRequested }) else {
                     return
                 }
@@ -412,12 +446,11 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
                     if let firstWord = text.split(whereSeparator: { $0.isWhitespace }).first,
                         firstWord.contains(where: { $0.isLetter || $0.isNumber })
                     {
-                        if delivery == .firstWord {
-                            self.sampleLock.withLock { self.schedule.receivedFirstWord() }
-                        }
+                        self.sampleLock.withLock { self.schedule.receivedFirstWord() }
                         publish(String(firstWord))
                     }
                 } else {
+                    if waitingForFirstWord { self.sampleLock.withLock { self.schedule.receivedFirstWord() } }
                     publish(text)
                 }
             } catch {
