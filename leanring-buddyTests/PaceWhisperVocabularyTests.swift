@@ -141,6 +141,11 @@ struct PaceWhisperVocabularyTests {
             .appendingPathComponent("Fixtures/pace-command-speech.wav")
         let speech = try PaceAudioFileTranscriber.decodeAudioToMonoFloatSamplesAt16kHz(fileURL: file)
         let silence = Array(repeating: Float.zero, count: 8_000)
+        let initialSpeech = try PaceSileroSpeechDetector.containsSpeech(in: speech)
+        let silenceAfterSpeech = try PaceSileroSpeechDetector.containsSpeech(in: silence)
+        let speechAfterSilence = try PaceSileroSpeechDetector.containsSpeech(in: speech)
+        #expect(initialSpeech && !silenceAfterSpeech && speechAfterSilence)
+
         try await withThrowingTaskGroup(of: Void.self) { group in
             for _ in 0..<4 {
                 group.addTask {
