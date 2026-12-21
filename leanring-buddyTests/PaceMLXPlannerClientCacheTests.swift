@@ -75,6 +75,25 @@ struct PaceMLXPlannerClientCacheTests {
         #expect(cached() == nil)
         try Data("{}".utf8).write(to: snapshot.appendingPathComponent("preprocessor_config.json"))
         #expect(cached()?.path == snapshot.path)
+        // Point two other cache entries at exactly the same files. Neither the
+        // model name alone nor the revision alone qualifies for the exception.
+        for (otherModel, otherRevision) in [
+            (model, String(repeating: "a", count: 40)), ("example/other", revision),
+        ] {
+            let otherRepo = PaceMLXModelCache.standardRepositoryDirectory(
+                modelIdentifier: otherModel, homeDirectoryURL: home)
+            let otherRefs = otherRepo.appendingPathComponent("refs")
+            let otherSnapshots = otherRepo.appendingPathComponent("snapshots")
+            try FileManager.default.createDirectory(at: otherRefs, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: otherSnapshots, withIntermediateDirectories: true)
+            try Data(otherRevision.utf8).write(to: otherRefs.appendingPathComponent("main"))
+            try FileManager.default.createSymbolicLink(
+                at: otherSnapshots.appendingPathComponent(otherRevision), withDestinationURL: snapshot)
+            #expect(PaceMLXModelCache.cachedModelDirectory(
+                modelIdentifier: otherModel, homeDirectoryURL: home) == nil)
+        }
+        try Data(revision.utf8).write(to: refs.appendingPathComponent("main"))
+        #expect(cached()?.path == snapshot.path)
         try file.truncate(atOffset: 3_093_767_282)
         #expect(cached() == nil)
         try file.truncate(atOffset: 3_093_767_283)
