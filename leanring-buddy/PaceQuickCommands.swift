@@ -48,7 +48,9 @@ extension CompanionManager {
         let command = PaceFastActionCommandParser.quickCommandText(transcript)
         let result: PaceFastActionParseResult
         var window: Int?
-        if let previousScroll, ["again", "scroll again", "a little more"].contains(command) {
+        if let previousScroll, previousScroll.threadID == activeConversationUserEvent?.threadRootID,
+            ContinuousClock.now < previousScroll.expires, ["again", "scroll again", "a little more"].contains(command)
+        {
             window = actionExecutor.frontmostWindowNumberUnderPointer()
             guard
                 let repeatScroll = previousScroll.repeatScroll(
