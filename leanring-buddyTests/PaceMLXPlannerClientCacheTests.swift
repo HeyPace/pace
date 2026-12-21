@@ -89,8 +89,9 @@ struct PaceMLXPlannerClientCacheTests {
             try Data(otherRevision.utf8).write(to: otherRefs.appendingPathComponent("main"))
             try FileManager.default.createSymbolicLink(
                 at: otherSnapshots.appendingPathComponent(otherRevision), withDestinationURL: snapshot)
-            #expect(PaceMLXModelCache.cachedModelDirectory(
-                modelIdentifier: otherModel, homeDirectoryURL: home) == nil)
+            #expect(
+                PaceMLXModelCache.cachedModelDirectory(
+                    modelIdentifier: otherModel, homeDirectoryURL: home) == nil)
         }
         try Data(revision.utf8).write(to: refs.appendingPathComponent("main"))
         #expect(cached()?.path == snapshot.path)
