@@ -602,9 +602,7 @@ final class CompanionManager: ObservableObject {
         .boolWithInfoPlistSeed(.useLocalVLMForScreenContext, infoPlistKey: "UseLocalVLMForScreenContext")
     {
         didSet {
-            if useLocalVLMForScreenContext {
-                _ = visionOCRClient.warmModelIfEnabled(true)
-            } else {
+            if !useLocalVLMForScreenContext {
                 visionOCRClient.clearRecognizedText()
                 setWatchModeEnabled(false)
                 diagramOverlayController.dismiss()
@@ -616,6 +614,7 @@ final class CompanionManager: ObservableObject {
     func setUseLocalVLMForScreenContext(_ enabled: Bool) {
         useLocalVLMForScreenContext = enabled
         PaceUserPreferencesStore.setBool(enabled, for: .useLocalVLMForScreenContext)
+        _ = visionOCRClient.warmModelIfEnabled(enabled)
     }
 
     /// Wave 4 speed lever: when ON, screen-action / screen-description
