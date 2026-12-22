@@ -1673,8 +1673,11 @@ extension CompanionManager {
         let allowsQuickCommands =
             activeConversationLanguageMode == .standard && screenSuggestionContext == nil
             && activeSkillRun == nil && catalogSelection == nil
-        if allowsQuickCommands, showQuickCommandHelp(transcript) { return }
-        if catalogSelection == nil, await handleSpokenPowerRecoveryIfNeeded(transcript) { return }
+        // Named Power previews have their own resolver. Never offer a pending Power run for a preview.
+        let previewWords = transcript.split(whereSeparator: \.isWhitespace).prefix(2).map { $0.lowercased() }
+        let previewsPower = allowsQuickCommands && previewWords == ["preview", "power"]
+        if allowsQuickCommands, !previewsPower, showQuickCommandHelp(transcript) { return }
+        if !previewsPower, catalogSelection == nil, await handleSpokenPowerRecoveryIfNeeded(transcript) { return }
         guard isActiveTurn(turnLease) else { return }
         let acceptedTurnIdentifier = activeConversationUserEvent?.eventID
         actionExecutor.beginUserTurn()
@@ -1695,7 +1698,7 @@ extension CompanionManager {
             await handlePowerCommand(command, transcript: transcript, catalogSelection: catalogSelection)
             return
         }
-        if handlePendingPowerDescription(transcript) { return }
+        if !previewsPower, handlePendingPowerDescription(transcript) { return }
         if let command = PacePowerComposition.Command(transcript) {
             await handleComposition(command, transcript: transcript)
             return
@@ -1705,6 +1708,11 @@ extension CompanionManager {
             recordConversationTurn(userTranscript: transcript, assistantResponse: "Image closed.")
             currentTurnHUDState = .done("image closed")
             voiceState = .idle
+            return
+        }
+        if previewsPower {
+            // Builds without composition support must also keep preview requests out of the action planner.
+            _ = showQuickCommandHelp(transcript)
             return
         }
         if diagramOverlayController.document != nil, PaceDiagramDocument.requestsDismissal(transcript) {
