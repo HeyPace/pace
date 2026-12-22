@@ -478,6 +478,7 @@ extension CompanionManager {
         // with a clear message instead of hanging the audio engine.
         buddyDictationManager.transcriptionProvider.warmUpModelInBackground { [weak self] in
             self?.isTranscriptionModelReady = true
+            if let self { _ = self.visionOCRClient.warmModelIfEnabled(self.useLocalVLMForScreenContext) }
             print("✅ Transcription model is ready for PTT")
         }
 

@@ -196,11 +196,12 @@ extension PaceActionExecutor {
     func executeSingleAction(
         _ action: PaceParsedAction,
         screenCaptures: [CompanionScreenCapture],
-        standaloneShortcutTarget: Int32? = nil
+        standaloneShortcutTarget: Int32? = nil,
+        exactButton: PaceAXLabelPressResolver.ExactButton? = nil
     ) async -> PaceActionExecutionObservation? {
         let startedAt = ProcessInfo.processInfo.systemUptime
         let observation = await dispatchSingleAction(
-            action, screenCaptures: screenCaptures, standaloneShortcutTarget: standaloneShortcutTarget)
+            action, screenCaptures: screenCaptures, standaloneShortcutTarget: standaloneShortcutTarget, exactButton: exactButton)
         let outcomeText: String
         if let observation,
             observation.stopsAgentLoop
@@ -226,7 +227,8 @@ extension PaceActionExecutor {
     func dispatchSingleAction(
         _ action: PaceParsedAction,
         screenCaptures: [CompanionScreenCapture],
-        standaloneShortcutTarget: Int32? = nil
+        standaloneShortcutTarget: Int32? = nil,
+        exactButton: PaceAXLabelPressResolver.ExactButton? = nil
     ) async -> PaceActionExecutionObservation? {
         guard managedPowerExecutionCheck?() != false else {
             return .init(
@@ -249,6 +251,21 @@ extension PaceActionExecutor {
         case .doubleClick(let location):
             return await clickWithReceipt(at: location, screenCaptures: screenCaptures, clickCount: 2)
         case .clickCandidates(let clickCandidateSet):
+            if let exactButton {
+                let activity = PaceScreenReadActivity.shared.beginReading()
+                defer { PaceScreenReadActivity.shared.endReading(activity) }
+                guard actionsAreEnabled, readMyScreenIsEnabled(),
+                    clickCandidateSet.candidates.count == 1, clickCandidateSet.clickCount == 1,
+                    clickCandidateSet.candidates.first?.label == exactButton.label,
+                    PaceAXLabelPressResolver.pressExactButton(exactButton)
+                else {
+                    return .init(
+                        toolName: "click_candidates", summary: "Could not confirm the original button press.",
+                        userFacingSummary: "I couldn’t confirm that button. Check the window before trying again.",
+                        terminalReason: .inspectionInterrupted)
+                }
+                return .init(toolName: "click_candidates", summary: "Sent the button press. Result not verified.")
+            }
             return await clickBestCandidate(clickCandidateSet, screenCaptures: screenCaptures)
         case .type(let textToType):
             guard actionsAreEnabled else { return nil }
