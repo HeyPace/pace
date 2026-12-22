@@ -117,7 +117,33 @@ final class PaceGlimmerRuntime {
         return nil
     }
 
+    static var draftURL: URL { modelURL.deletingLastPathComponent().appending(path: "dflash-" + modelName) }
+    static let draftBytes = 1_883_980_192
+    private var draftFailed = false
+
+    static func canUseDraft(fileBytes: Int?, physicalMemory: UInt64, wiredBytes: UInt64) -> Bool {
+        let gibibyte: UInt64 = 1 << 30
+        return fileBytes == draftBytes && physicalMemory >= 48 * gibibyte
+            && wiredBytes <= physicalMemory - 32 * gibibyte
+    }
+
+    private static var draftAvailable: Bool {
+        guard let size = try? draftURL.resourceValues(forKeys: [.fileSizeKey]).fileSize else { return false }
+        var statistics = vm_statistics64()
+        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.stride / MemoryLayout<integer_t>.stride)
+        let status = withUnsafeMutablePointer(to: &statistics) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+            }
+        }
+        guard status == KERN_SUCCESS else { return false }
+        return canUseDraft(
+            fileBytes: size, physicalMemory: ProcessInfo.processInfo.physicalMemory,
+            wiredBytes: UInt64(statistics.wire_count) * UInt64(vm_kernel_page_size))
+    }
+
     private struct Instance {
+        let usesDraft: Bool
         let process: Process
         let endpoint: URL
         let alias: String
@@ -228,23 +254,28 @@ final class PaceGlimmerRuntime {
         if instance.process.isRunning { instance.process.terminate() }
     }
 
-    static func arguments(port: Int, alias: String) -> [String] {
-        [
+    static func arguments(port: Int, alias: String, useDraft: Bool = false) -> [String] {
+        var arguments = [
             "--offline", "--no-webui", "--host", "127.0.0.1", "--port", String(port),
             "--model", modelURL.path, "--alias", alias, "--ctx-size", "16384",
             "--parallel", "1", "--reasoning-effort", "low", "--reasoning-budget", "0",
             "--swa-full", "--sleep-idle-seconds", String(idleMinutes * 60),
         ]
+        if useDraft {
+            arguments += ["--spec-type", "draft-dflash2", "-md", draftURL.path, "--spec-draft-n-max", "4"]
+        }
+        return arguments
     }
 
-    private func launch() throws -> Instance {
+    private func launch(reusingAlias: String? = nil) throws -> Instance {
         if let issue = Self.setupIssue { throw RuntimeFailure(message: issue) }
         let port = Int.random(in: 49152...65535)
-        let alias = "pace-glimmer-" + UUID().uuidString
+        let alias = reusingAlias ?? ("pace-glimmer-" + UUID().uuidString)
         let token = UUID().uuidString
         let process = Process()
         process.executableURL = Self.executable
-        process.arguments = Self.arguments(port: port, alias: alias)
+        let useDraft = !draftFailed && !underPressure && Self.draftAvailable
+        process.arguments = Self.arguments(port: port, alias: alias, useDraft: useDraft)
         // Do not inherit provider credentials, proxies or global llama.cpp overrides.
         process.environment = ["LLAMA_API_KEY": token, "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
         process.standardInput = FileHandle.nullDevice
@@ -257,7 +288,7 @@ final class PaceGlimmerRuntime {
         configuration.httpCookieStorage = nil
         configuration.timeoutIntervalForRequest = 180
         let running = Instance(
-            process: process, endpoint: URL(string: "http://127.0.0.1:\(port)/v1")!, alias: alias,
+            usesDraft: useDraft, process: process, endpoint: URL(string: "http://127.0.0.1:\(port)/v1")!, alias: alias,
             session: URLSession(configuration: configuration, delegate: GlimmerLoopbackDelegate(), delegateQueue: nil),
             authorization: "Bearer " + token)
         instance = running
@@ -316,7 +347,16 @@ final class PaceGlimmerRuntime {
 
     private func readyInstance() async throws -> Instance {
         try Task.checkCancellation()
-        if instance?.process.isRunning == false { stop() }
+        if let previous = instance, !previous.process.isRunning {
+            if previous.usesDraft {
+                draftFailed = true
+                previous.session.invalidateAndCancel()
+                instance = nil
+                _ = try launch(reusingAlias: previous.alias)
+            } else {
+                stop()
+            }
+        }
         let running = try instance ?? launch()
         let deadline = ContinuousClock.now + .seconds(120)
         var request = URLRequest(url: running.endpoint.appending(path: "models"), timeoutInterval: 2)
@@ -334,7 +374,17 @@ final class PaceGlimmerRuntime {
             guard instance?.process === running.process else { throw CancellationError() }
             try await Task.sleep(for: .milliseconds(150))
         }
-        if instance?.process === running.process { stop() }
+        guard instance?.process === running.process else { throw CancellationError() }
+        let retryWithoutDraft = running.usesDraft && !draftFailed && !underPressure
+        if retryWithoutDraft { draftFailed = true }
+        instance = nil
+        running.session.invalidateAndCancel()
+        if running.process.isRunning { running.process.terminate() }
+        if retryWithoutDraft {
+            print("Glimmer draft unavailable. Retrying with the base model.")
+            _ = try launch(reusingAlias: running.alias)
+            return try await readyInstance()
+        }
         throw RuntimeFailure(message: "Glimmer could not start. Check llama.cpp, model files and free memory.")
     }
 

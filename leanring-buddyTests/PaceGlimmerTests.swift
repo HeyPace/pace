@@ -5,6 +5,21 @@ import XCTest
 
 @MainActor
 final class PaceGlimmerTests: XCTestCase {
+    func testDraftRequiresInstalledPairAndMemoryHeadroom() {
+        let gibibyte: UInt64 = 1 << 30
+        for (size, memory, wired, expected) in [
+            (nil, 48, 8, false), (1, 48, 8, false), (1_883_980_192, 32, 8, false),
+            (1_883_980_192, 48, 25, false), (1_883_980_192, 48, 8, true),
+        ] as [(Int?, UInt64, UInt64, Bool)] {
+            let enabled = PaceGlimmerRuntime.canUseDraft(
+                fileBytes: size, physicalMemory: memory * gibibyte, wiredBytes: wired * gibibyte)
+            XCTAssertEqual(enabled, expected)
+            let arguments = PaceGlimmerRuntime.arguments(port: 55221, alias: "test", useDraft: enabled)
+            XCTAssertEqual(arguments.contains("draft-dflash2"), expected)
+            XCTAssertEqual(arguments.contains(PaceGlimmerRuntime.draftURL.path), expected)
+        }
+    }
+
     func testUsesOnlyLocalModelAndLoopback() {
         let arguments = PaceGlimmerRuntime.arguments(port: 55221, alias: "test")
         XCTAssertTrue(arguments.contains("--swa-full"))
