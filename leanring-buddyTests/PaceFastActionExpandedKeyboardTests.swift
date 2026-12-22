@@ -152,7 +152,10 @@ struct PaceFastActionExpandedKeyboardTests {
         let pair = PaceFastActionCommandParser.parse(transcript: "Open Safari and Mail.")
         guard let actions = pair?.executionPlan.flattenedActions, actions.count == 2,
             case .openApplication("Safari") = actions[0], case .openApplication("Mail") = actions[1]
-        else { return Issue.record("Missing ordered app launches") }
+        else {
+            Issue.record("Missing ordered app launches")
+            return
+        }
         #expect(PaceFastActionCommandParser.parse(transcript: "switch to Safari") != nil)
         for phrase in ["open Safari and Mail", "switch to Safari"] {
             #expect(PaceFastActionCommandParser.parse(transcript: phrase, isFinalTranscript: false) == nil)
