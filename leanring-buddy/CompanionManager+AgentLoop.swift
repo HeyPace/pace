@@ -1677,7 +1677,8 @@ extension CompanionManager {
             await handlePowerCommand(command, transcript: transcript, catalogSelection: catalogSelection)
             return
         }
-        if !previewsPower, handlePendingPowerDescription(transcript) { return }
+        if previewsPower { pendingPowerDescription = nil }
+        if handlePendingPowerDescription(transcript) { return }
         if imageOverlayController.state != .idle, PaceImageGenerationRequest.requestsDismissal(transcript) {
             imageOverlayController.dismiss()
             recordConversationTurn(userTranscript: transcript, assistantResponse: "Image closed.")
