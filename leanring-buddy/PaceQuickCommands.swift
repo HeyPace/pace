@@ -61,6 +61,17 @@ extension CompanionManager {
                 return true
             }
             result = repeatScroll
+        } else if let digit = PaceFastActionCommandParser.calculatorDigit(transcript) {
+            guard let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier == "com.apple.calculator"
+            else {
+                handleImmediateLocalModeResponse(
+                    transcript: transcript, spokenText: "Switch to Calculator first to press a digit.")
+                return true
+            }
+            result = PaceFastActionParseResult(
+                spokenText: "pressing \(digit).",
+                executionPlan: .serial(actions: [.pressKey(name: digit, modifiers: [])]),
+                calculatorProcessIdentifier: app.processIdentifier)
         } else if PaceFastActionCommandParser.browserShortcut(transcript) != nil {
             guard
                 let navigation = PaceFastActionCommandParser.parseBrowserNavigation(
@@ -77,8 +88,16 @@ extension CompanionManager {
             result = navigation
         } else {
             guard let parsed = PaceFastActionCommandParser.parse(transcript: transcript),
-                parsed.executionPlan.flattenedActions.count == 1,
                 let action = parsed.executionPlan.flattenedActions.first
+            else { return false }
+            let actions = parsed.executionPlan.flattenedActions
+            guard
+                actions.count == 1
+                    || (actions.count == 2
+                        && actions.allSatisfy({
+                            if case .openApplication = $0 { return true }
+                            return false
+                        }))
             else { return false }
             switch action {
             case .openURL, .openBrowser, .openApplication, .adjustVolume, .adjustBrightness, .controlMusic, .snapWindow:

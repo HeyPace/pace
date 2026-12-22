@@ -896,6 +896,9 @@ nonisolated struct PaceFastActionParseResult {
     let executionPlan: PaceActionExecutionPlan
 
     var browserProcessIdentifier: Int32? = nil
+    var calculatorProcessIdentifier: Int32? = nil
+
+    var shortcutProcessIdentifier: Int32? { browserProcessIdentifier ?? calculatorProcessIdentifier }
 
     var scrollsAtPointer: Bool {
         let actions = executionPlan.flattenedActions
@@ -1060,6 +1063,23 @@ nonisolated enum PaceFastActionCommandParser {
             )
         }
 
+        if isFinalTranscript, command.hasPrefix("switch to "),
+            let name = knownApplicationAliases[String(command.dropFirst("switch to ".count))]
+        {
+            return PaceFastActionParseResult(
+                spokenText: "switching to \(name).", executionPlan: .serial(actions: [.openApplication(name)]))
+        }
+        if isFinalTranscript, command.hasPrefix("open ") {
+            let targets = command.dropFirst(5).components(separatedBy: " and ")
+            if targets.count == 2, let first = knownApplicationAliases[targets[0]],
+                let second = knownApplicationAliases[targets[1]], first != second
+            {
+                return PaceFastActionParseResult(
+                    spokenText: "opening \(first) and \(second).",
+                    executionPlan: .serial(actions: [.openApplication(first), .openApplication(second)]))
+            }
+        }
+
         let navigation = command
         if let urlString = parseURLCommand(from: navigation, aliasesOnly: politeCommand != nil) {
             return PaceFastActionParseResult(
@@ -1096,6 +1116,14 @@ nonisolated enum PaceFastActionCommandParser {
             browserProcessIdentifier: application.processIdentifier)
     }
 
+    static func calculatorDigit(_ transcript: String) -> String? {
+        let command = quickCommandText(transcript)
+        guard command.hasPrefix("press "), command.utf8.count == 7,
+            let digit = command.utf8.last, (48...57).contains(digit)
+        else { return nil }
+        return String(command.suffix(1))
+    }
+
     static func quickCommandText(_ transcript: String) -> String {
         let normalized = normalizeTranscript(transcript)
         return politeWebsiteCommand(normalized) ?? normalized
@@ -1126,7 +1154,8 @@ nonisolated enum PaceFastActionCommandParser {
         case "open find bar", "open the find bar", "show find bar", "show the find bar",
             "find on this page", "find in this page", "search the page":
             shortcut = ("f", "find ready.")
-        case "refresh this page", "refresh the page", "reload the page":
+        case "refresh this page", "refresh the page", "reload the page", "refresh", "refresh page", "reload",
+            "reload page", "reload this page":
             shortcut = ("r", "reloading.")
         default:
             return nil
@@ -1255,8 +1284,7 @@ nonisolated enum PaceFastActionCommandParser {
                 modifiers: [.command],
                 spokenText: "find ready."
             )
-        case "refresh", "refresh page", "reload", "reload page", "reload this page", "command r", "cmd r",
-            "press command r":
+        case "command r", "cmd r", "press command r":
             return FastKeyPressCommand(
                 keyName: "r",
                 modifiers: [.command],

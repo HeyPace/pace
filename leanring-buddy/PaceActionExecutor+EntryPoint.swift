@@ -195,10 +195,12 @@ extension PaceActionExecutor {
 
     func executeSingleAction(
         _ action: PaceParsedAction,
-        screenCaptures: [CompanionScreenCapture]
+        screenCaptures: [CompanionScreenCapture],
+        standaloneShortcutTarget: Int32? = nil
     ) async -> PaceActionExecutionObservation? {
         let startedAt = ProcessInfo.processInfo.systemUptime
-        let observation = await dispatchSingleAction(action, screenCaptures: screenCaptures)
+        let observation = await dispatchSingleAction(
+            action, screenCaptures: screenCaptures, standaloneShortcutTarget: standaloneShortcutTarget)
         let outcomeText: String
         if let observation,
             observation.stopsAgentLoop
@@ -223,7 +225,8 @@ extension PaceActionExecutor {
 
     func dispatchSingleAction(
         _ action: PaceParsedAction,
-        screenCaptures: [CompanionScreenCapture]
+        screenCaptures: [CompanionScreenCapture],
+        standaloneShortcutTarget: Int32? = nil
     ) async -> PaceActionExecutionObservation? {
         guard managedPowerExecutionCheck?() != false else {
             return .init(
@@ -268,7 +271,8 @@ extension PaceActionExecutor {
         case .undoLastMutation:
             return undoLastMutation()
         case .pressKey(let keyName, let modifiers):
-            return await pressKey(named: keyName, withModifiers: modifiers)
+            return await pressKey(
+                named: keyName, withModifiers: modifiers, standaloneShortcutTarget: standaloneShortcutTarget)
         case .readClipboard:
             return readClipboardText()
         case .snapWindow(let snapWindowRequest):

@@ -1223,15 +1223,14 @@ extension CompanionManager {
                     guard isActiveTurn(turnLease) else { return }
                     let mutationCountBeforeExecution = actionExecutor.mutationLog.count
                     let toolObservations: [PaceActionExecutionObservation]
-                    if let browserProcessIdentifier = fastActionParseResult.browserProcessIdentifier,
-                        NSWorkspace.shared.frontmostApplication?.processIdentifier != browserProcessIdentifier
+                    if let target = fastActionParseResult.shortcutProcessIdentifier,
+                        let action = fastActionParseResult.executionPlan.flattenedActions.first
                     {
-                        toolObservations = [
-                            .init(
-                                toolName: "key", summary: "The browser lost focus before the shortcut.",
-                                userFacingSummary: "The active app changed. Switch back to the browser and try again.",
-                                terminalReason: .staleApplicationTarget)
-                        ]
+                        timing?.mark(.toolExecStart)
+                        let observation = await actionExecutor.executeSingleAction(
+                            action, screenCaptures: [], standaloneShortcutTarget: target)
+                        toolObservations = [observation].compactMap { $0 }
+                        timing?.mark(.toolExecComplete)
                     } else if fastActionParseResult.scrollsAtPointer,
                         scrollTargetWindowNumber == nil
                             || actionExecutor.frontmostWindowNumberUnderPointer() != scrollTargetWindowNumber

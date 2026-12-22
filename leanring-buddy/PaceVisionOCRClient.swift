@@ -11,6 +11,7 @@
 //
 
 import CoreGraphics
+import CryptoKit
 import Foundation
 import Vision
 
@@ -70,6 +71,24 @@ final class PaceVisionOCRClient {
         print("👁️  OCR recognition languages: \(resolvedRecognitionLanguages.joined(separator: ", "))")
     }
 
+    private struct Frame: Equatable {
+        let digest: SHA256.Digest
+        let width: Int
+        let height: Int
+    }
+
+    @MainActor private var lastRead: (frame: Frame, boxes: [RecognizedTextBox], expires: ContinuousClock.Instant)?
+    @MainActor private var readGeneration = 0
+    @MainActor private var expiration: Task<Void, Never>?
+
+    @MainActor
+    func clearRecognizedText() {
+        readGeneration &+= 1
+        expiration?.cancel()
+        expiration = nil
+        lastRead = nil
+    }
+
     /// Recognise text in a screenshot. JPEG (or PNG) bytes go in,
     /// the list of detected text + bboxes comes out. Throws on hard
     /// decoder errors; an empty result on a blank screen is normal.
@@ -80,10 +99,30 @@ final class PaceVisionOCRClient {
         screenshotHeightInPixels: Int
     ) async throws -> [RecognizedTextBox] {
         try await PaceScreenReadActivity.shared.whileReading {
-            try await performTextRecognition(
+            try Task.checkCancellation()
+            let frame = Frame(
+                digest: SHA256.hash(data: screenshotImageData), width: screenshotWidthInPixels,
+                height: screenshotHeightInPixels)
+            if let lastRead, lastRead.frame == frame, ContinuousClock.now < lastRead.expires {
+                return lastRead.boxes
+            }
+            clearRecognizedText()
+            let generation = readGeneration
+            let boxes = try await performTextRecognition(
                 in: screenshotImageData,
                 screenshotWidthInPixels: screenshotWidthInPixels,
                 screenshotHeightInPixels: screenshotHeightInPixels)
+            try Task.checkCancellation()
+            // A different capture or a privacy change supersedes an in-flight recognition.
+            guard generation == readGeneration else { return boxes }
+            let expires = ContinuousClock.now.advanced(by: .seconds(5))
+            lastRead = (frame, boxes, expires)
+            expiration = Task { @MainActor [weak self] in
+                try? await Task.sleep(until: expires, clock: .continuous)
+                guard !Task.isCancelled, let self, self.readGeneration == generation else { return }
+                self.clearRecognizedText()
+            }
+            return boxes
         }
     }
 

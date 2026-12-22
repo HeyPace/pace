@@ -151,6 +151,29 @@ final class PaceAgentAdminTests: XCTestCase {
         XCTAssertNil(scroll.repeatScroll("again", window: 5, thread: "one"))
     }
 
+    func testStandaloneShortcutSkipsSettlingButRechecksFocus() async throws {
+        let executor = PaceActionExecutor(actionsAreEnabledOverride: true)
+        let target: Int32 = 42
+        var posted: [CGEventType] = []
+        let stale = await executor.pressKey(
+            named: "r", withModifiers: [.command], standaloneShortcutTarget: -1, focusedProcess: { target },
+            post: { posted.append($0.type) })
+        XCTAssertEqual(stale.terminalReason, .staleApplicationTarget)
+        XCTAssertTrue(posted.isEmpty)
+        let started = ContinuousClock.now
+        _ = await executor.pressKey(
+            named: "r", withModifiers: [.command], standaloneShortcutTarget: target, focusedProcess: { target },
+            post: { posted.append($0.type) })
+        let standalone = started.duration(to: .now)
+        XCTAssertEqual(posted, [.keyDown, .keyUp])
+        let plannedStart = ContinuousClock.now
+        _ = await executor.pressKey(named: "r", withModifiers: [.command], post: { posted.append($0.type) })
+        let planned = plannedStart.duration(to: .now)
+        print("Shortcut timing standalone \(standalone), planned \(planned)")
+        XCTAssertGreaterThan(planned, .milliseconds(240))
+        XCTAssertLessThan(standalone, .milliseconds(200))
+    }
+
     func testDoubleEscapeDoesNotConsumeKeyboardEvents() throws {
         let monitor = GlobalPushToTalkShortcutMonitor(shortcutOption: .rightOption)
         var stops = 0
