@@ -605,13 +605,16 @@ struct PaceAXLabelPressResolver {
 
     // Require a complete bounded search. A second match beyond a truncated walk must never be ignored.
     static func exactButton(_ label: String) -> ButtonLookup {
+        guard PaceScreenWatchSessionSnapshot.current().allowsScreenWatch else { return .unsafe }
         guard let process = NSWorkspace.shared.frontmostApplication?.processIdentifier,
             process != getpid(), AXIsProcessTrusted() else { return .unavailable }
         let app = AXUIElementCreateApplication(process)
         guard let window = focusedWindowElement(in: app) else { return .unavailable }
+        guard stringAttribute(kAXRoleAttribute as CFString, of: window) == kAXWindowRole else { return .unsafe }
         let result = findButton(label, in: window)
         guard case .matched(let match) = result else { return result }
-        guard visibleAtCenter(match.element), focusedWindowElement(in: app) == window,
+        guard visibleAtCenter(match.element), PaceScreenWatchSessionSnapshot.current().allowsScreenWatch,
+            focusedWindowElement(in: app) == window,
             NSWorkspace.shared.frontmostApplication?.processIdentifier == process else { return .unsafe }
         return result
     }

@@ -16,7 +16,8 @@ struct PaceScreenReadActivityTests {
         #expect(PaceFastActionCommandParser.parse(transcript: "click Downloads", isFinalTranscript: false) == nil)
     }
 
-    @Test func exactButtonRejectsDuplicateDisabledAndRenamedTargets() throws {
+    @Test(.enabled(if: PaceScreenWatchSessionSnapshot.current().allowsScreenWatch, "Requires an unlocked Mac"))
+    func exactButtonRejectsDuplicateDisabledAndRenamedTargets() throws {
         let window = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 200),
             styleMask: [.titled], backing: .buffered, defer: false)
@@ -53,6 +54,14 @@ struct PaceScreenReadActivityTests {
         first.isEnabled = true
         first.title = "Save"
         #expect(!resolves())
+    }
+
+    @Test func lockedSessionRejectsButtonRouting() {
+        guard !PaceScreenWatchSessionSnapshot.current().allowsScreenWatch else { return }
+        guard case .unsafe = PaceAXLabelPressResolver.exactButton("Export") else {
+            Issue.record("A locked session must not route clicks to the planner")
+            return
+        }
     }
 
     @Test func modelPreparationIsOptInAndDoesNotCacheTheSample() async throws {
