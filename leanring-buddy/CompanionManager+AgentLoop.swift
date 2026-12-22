@@ -1188,7 +1188,8 @@ extension CompanionManager {
         shouldRecordConversationTurn: Bool = true,
         acceptedTurnIdentifier: String? = nil,
         scrollTargetWindowNumber: Int? = nil,
-        learnedLaunch: PaceLaunchLearning.Match? = nil
+        learnedLaunch: PaceLaunchLearning.Match? = nil,
+        exactButton: PaceAXLabelPressResolver.ExactButton? = nil
     ) {
         let turnLease = turnLeaseRegistry.currentLease
         // A speculative partial has no accepted turn yet. Its completion must not close the final request.
@@ -1239,7 +1240,13 @@ extension CompanionManager {
                     guard isActiveTurn(turnLease) else { return }
                     let mutationCountBeforeExecution = actionExecutor.mutationLog.count
                     let toolObservations: [PaceActionExecutionObservation]
-                    if let target = fastActionParseResult.shortcutProcessIdentifier,
+                    if let exactButton {
+                        timing?.mark(.toolExecStart)
+                        let observation = await actionExecutor.executeSingleAction(
+                            exactButton.action, screenCaptures: [], exactButton: exactButton)
+                        toolObservations = [observation].compactMap { $0 }
+                        timing?.mark(.toolExecComplete)
+                    } else if let target = fastActionParseResult.shortcutProcessIdentifier,
                         let action = fastActionParseResult.executionPlan.flattenedActions.first
                     {
                         timing?.mark(.toolExecStart)
@@ -2103,6 +2110,29 @@ extension CompanionManager {
                 transcript: transcript, fastActionParseResult: match.command,
                 acceptedTurnIdentifier: acceptedTurnIdentifier, learnedLaunch: match)
             return
+        }
+        if !requestsInteractiveDiagram && !requestsGeneratedImage, screenSuggestionContext == nil,
+            catalogSelection == nil, intentPrediction.route != .research, intentPrediction.route != .phoneLargeModel,
+            acceptedTurnIdentifier != nil, actionExecutor.actionsAreEnabled, useLocalVLMForScreenContext,
+            let label = PaceAXLabelPressResolver.requestedButton(transcript)
+        {
+            let activity = PaceScreenReadActivity.shared.beginReading()
+            let lookup = PaceAXLabelPressResolver.exactButton(label)
+            PaceScreenReadActivity.shared.endReading(activity)
+            switch lookup {
+            case .matched(let button):
+                handleFastLocalActionPath(
+                    transcript: transcript, fastActionParseResult: button.command,
+                    acceptedTurnIdentifier: acceptedTurnIdentifier, exactButton: button)
+                return
+            case .unsafe:
+                handleClarificationTurn(
+                    transcript: transcript,
+                    clarification: .init(question: "I couldn’t identify one available button. Which control do you mean?", options: []))
+                return
+            case .unavailable:
+                break
+            }
         }
         // Resolve exact navigation before a low-confidence prediction can announce cloud escalation.
         if !requestsInteractiveDiagram && !requestsGeneratedImage, screenSuggestionContext == nil,

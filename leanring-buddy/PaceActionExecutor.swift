@@ -553,6 +553,118 @@ struct PaceMailComposeBodyCandidateMetadata: Equatable {
 }
 
 struct PaceAXLabelPressResolver {
+    struct ExactButton {
+        let label: String
+        let window: AXUIElement
+        let element: AXUIElement
+
+        var action: PaceParsedAction {
+            let candidate = PaceClickCandidate(location: nil, label: label, confidence: 1, expectStateChange: true)
+            return .clickCandidates(.init(candidates: [candidate], clickCount: 1))
+        }
+
+        var command: PaceFastActionParseResult {
+            .init(spokenText: "", executionPlan: .serial(actions: [action]))
+        }
+    }
+
+    enum ButtonLookup {
+        case matched(ExactButton), unavailable, unsafe
+    }
+
+    static func requestedButton(_ transcript: String) -> String? {
+        let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let match = text.wholeMatch(
+            of: #/(?i)click (?:on )?([\p{L}\p{N}][\p{L}\p{N} &'’_-]{0,63})\.?/#)
+        else { return nil }
+        let label = String(match.1).trimmingCharacters(in: .whitespaces)
+        let words = label.lowercased().split(separator: " ")
+        guard words.count <= 7, words.allSatisfy({ !["then", "and", "or", "if", "unless"].contains(String($0)) })
+        else { return nil }
+        return label
+    }
+
+    private static func visibleAtCenter(_ element: AXUIElement) -> Bool {
+        var position: CFTypeRef?
+        var size: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &position) == .success,
+            AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &size) == .success,
+            let position, let size, CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID()
+        else { return false }
+        var origin = CGPoint.zero
+        var dimensions = CGSize.zero
+        guard AXValueGetValue(position as! AXValue, .cgPoint, &origin),
+            AXValueGetValue(size as! AXValue, .cgSize, &dimensions), dimensions.width > 0, dimensions.height > 0
+        else { return false }
+        let rectangle = CGRect(origin: origin, size: dimensions)
+        var hit: AXUIElement?
+        return AXUIElementCopyElementAtPosition(
+            AXUIElementCreateSystemWide(), Float(rectangle.midX), Float(rectangle.midY), &hit
+        ) == .success && hit == element
+    }
+
+    // Require a complete bounded search. A second match beyond a truncated walk must never be ignored.
+    static func exactButton(_ label: String) -> ButtonLookup {
+        guard let process = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+            process != getpid(), AXIsProcessTrusted() else { return .unavailable }
+        let app = AXUIElementCreateApplication(process)
+        guard let window = focusedWindowElement(in: app) else { return .unavailable }
+        let result = findButton(label, in: window)
+        guard case .matched(let match) = result else { return result }
+        guard visibleAtCenter(match.element), focusedWindowElement(in: app) == window,
+            NSWorkspace.shared.frontmostApplication?.processIdentifier == process else { return .unsafe }
+        return result
+    }
+
+    static func findButton(_ label: String, in window: AXUIElement) -> ButtonLookup {
+        let attributes = [kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
+                          kAXEnabledAttribute, kAXChildrenAttribute] as CFArray
+        var queue = [window]
+        var index = 0
+        var match: AXUIElement?
+        var otherControlMatched = false
+        let deadline = ContinuousClock.now.advanced(by: .milliseconds(120))
+        while index < queue.count {
+            let element = queue[index]
+            index += 1
+            var values: CFArray?
+            guard !Task.isCancelled, ContinuousClock.now < deadline else { return .unsafe }
+            guard
+                AXUIElementSetMessagingTimeout(element, 0.06) == .success,
+                AXUIElementCopyMultipleAttributeValues(element, attributes, [], &values) == .success,
+                let fields = values as? [Any], fields.count == 5, let role = fields[0] as? String
+            else { return .unsafe }
+            if pressableRoles.contains(role) {
+                let title = (fields[1] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let name = title.isEmpty ? fields[2] as? String : title
+                if name?.caseInsensitiveCompare(label) == .orderedSame {
+                    guard !otherControlMatched, match == nil, fields[3] as? Bool == true else { return .unsafe }
+                    if role == kAXButtonRole { match = element } else { otherControlMatched = true }
+                }
+            }
+            if let children = fields[4] as? [AXUIElement] {
+                guard children.count <= 800 - queue.count else { return .unsafe }
+                queue.append(contentsOf: children)
+            } else {
+                let value = fields[4] as CFTypeRef
+                var error = AXError.success
+                guard CFGetTypeID(value) == AXValueGetTypeID(),
+                    AXValueGetValue(value as! AXValue, .axError, &error),
+                    error == .attributeUnsupported || error == .noValue else { return .unsafe }
+            }
+        }
+        guard ContinuousClock.now < deadline else { return .unsafe }
+        guard let match else { return .unavailable }
+        return .matched(ExactButton(label: label, window: window, element: match))
+    }
+
+    static func pressExactButton(_ expected: ExactButton) -> Bool {
+        guard case .matched(let current) = exactButton(expected.label),
+            current.window == expected.window, current.element == expected.element, !Task.isCancelled
+        else { return false }
+        return AXUIElementPerformAction(current.element, kAXPressAction as CFString) == .success
+    }
+
     private static let pressableRoles: Set<String> = [
         "AXButton",
         "AXLink",

@@ -467,6 +467,10 @@ nonisolated enum PaceParsedAction {
             return "Double-click at \(location.approvalDescription)"
         case .clickCandidates(let clickCandidateSet):
             let candidateCount = clickCandidateSet.candidates.count
+            if candidateCount == 1, clickCandidateSet.clickCount == 1,
+                let candidate = clickCandidateSet.candidates.first, candidate.location == nil, let label = candidate.label {
+                return "Click “\(label)”"
+            }
             if clickCandidateSet.clickCount == 2 {
                 return "Double-click best of \(candidateCount) candidates"
             }

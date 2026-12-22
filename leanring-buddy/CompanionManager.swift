@@ -602,7 +602,9 @@ final class CompanionManager: ObservableObject {
         .boolWithInfoPlistSeed(.useLocalVLMForScreenContext, infoPlistKey: "UseLocalVLMForScreenContext")
     {
         didSet {
-            if !useLocalVLMForScreenContext {
+            if useLocalVLMForScreenContext {
+                _ = visionOCRClient.warmModelIfEnabled(true)
+            } else {
                 visionOCRClient.clearRecognizedText()
                 setWatchModeEnabled(false)
                 diagramOverlayController.dismiss()
