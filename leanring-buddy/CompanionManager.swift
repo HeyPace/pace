@@ -603,6 +603,7 @@ final class CompanionManager: ObservableObject {
     {
         didSet {
             if !useLocalVLMForScreenContext {
+                visionOCRClient.clearRecognizedText()
                 setWatchModeEnabled(false)
                 diagramOverlayController.dismiss()
                 imageOverlayController.dismiss()

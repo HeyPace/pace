@@ -341,7 +341,12 @@ extension PaceActionExecutor {
     }
 
     @discardableResult
-    func pressKey(named keyName: String, withModifiers modifiers: [PaceKeyboardModifier]) async
+    func pressKey(
+        named keyName: String, withModifiers modifiers: [PaceKeyboardModifier],
+        standaloneShortcutTarget: Int32? = nil,
+        focusedProcess: () -> Int32? = { NSWorkspace.shared.frontmostApplication?.processIdentifier },
+        post: (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) }
+    ) async
         -> PaceActionExecutionObservation
     {
         let toolName = "key_press"
@@ -364,13 +369,21 @@ extension PaceActionExecutor {
         let modifierFlags = Self.cgEventFlags(forModifiers: modifiers)
         keyDownEvent.flags = modifierFlags
         keyUpEvent.flags = modifierFlags
-        keyDownEvent.post(tap: .cghidEventTap)
+        if let standaloneShortcutTarget,
+            focusedProcess() != standaloneShortcutTarget
+        {
+            return .init(
+                toolName: toolName, summary: "The target lost focus before the shortcut.",
+                userFacingSummary: "The active app changed. Switch back and try again.",
+                terminalReason: .staleApplicationTarget)
+        }
+        post(keyDownEvent)
         try? await Task.sleep(nanoseconds: 15_000_000)
         // Release even if cancellation arrives after key-down.
-        keyUpEvent.post(tap: .cghidEventTap)
+        post(keyUpEvent)
         // Give window-creating shortcuts a chance to reach the window server
         // before the next action captures the app.
-        try? await Task.sleep(nanoseconds: 250_000_000)
+        if standaloneShortcutTarget == nil { try? await Task.sleep(nanoseconds: 250_000_000) }
         return PaceActionExecutionObservation(
             toolName: toolName,
             summary:

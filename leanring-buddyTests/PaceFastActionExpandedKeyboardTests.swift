@@ -134,12 +134,35 @@ struct PaceFastActionExpandedKeyboardTests {
         #expect(PaceFastActionCommandParser.parse(transcript: "find on page")?.spokenText == "find ready.")
     }
 
-    @Test func reloadPageIsAFastPath() async throws {
-        let phrases = ["refresh", "reload", "reload page", "command r"]
-        for phrase in phrases {
-            let result = PaceFastActionCommandParser.parse(transcript: phrase)
-            #expect(result?.spokenText == "reloading.", "Failed for: \(phrase)")
+    @MainActor @Test func reloadRequiresAFocusedBrowserUnlessTheKeyIsExplicit() {
+        for phrase in ["refresh", "refresh page", "reload", "reload page", "reload this page"] {
+            #expect(PaceFastActionCommandParser.parse(transcript: phrase) == nil)
+            #expect(PaceFastActionCommandParser.parse(transcript: phrase, isFinalTranscript: false) == nil)
+            let result = PaceFastActionCommandParser.parseBrowserNavigation(
+                transcript: phrase, frontmostApplication: { ("com.apple.Safari", 42) })
+            #expect(result?.spokenText == "reloading.")
+            let blocked = PaceFastActionCommandParser.parseBrowserNavigation(
+                transcript: phrase, frontmostApplication: { ("com.apple.TextEdit", 43) })
+            #expect(blocked == nil)
         }
+        #expect(PaceFastActionCommandParser.parse(transcript: "command r") != nil)
+    }
+
+    @Test func exactLaunchCommandsRequireCompleteKnownTargets() {
+        let pair = PaceFastActionCommandParser.parse(transcript: "Open Safari and Mail.")
+        guard let actions = pair?.executionPlan.flattenedActions, actions.count == 2,
+            case .openApplication("Safari") = actions[0], case .openApplication("Mail") = actions[1]
+        else { return Issue.record("Missing ordered app launches") }
+        #expect(PaceFastActionCommandParser.parse(transcript: "switch to Safari") != nil)
+        for phrase in ["open Safari and Mail", "switch to Safari"] {
+            #expect(PaceFastActionCommandParser.parse(transcript: phrase, isFinalTranscript: false) == nil)
+        }
+        for phrase in ["open Safari and mail Bob", "open calculator and add 2", "switch to Safari and type"] {
+            #expect(PaceFastActionCommandParser.parse(transcript: phrase) == nil)
+        }
+        #expect(PaceFastActionCommandParser.calculatorDigit("press 7") == "7")
+        #expect(PaceFastActionCommandParser.calculatorDigit("press 77") == nil)
+        #expect(PaceFastActionCommandParser.calculatorDigit("press 7 then return") == nil)
     }
 
     @Test func wakePrefixesAreStrippedBeforeMatching() async throws {
