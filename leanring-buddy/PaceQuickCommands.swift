@@ -61,13 +61,9 @@ extension CompanionManager {
                 return true
             }
             result = repeatScroll
-        } else if let digit = PaceFastActionCommandParser.calculatorDigit(transcript) {
-            guard let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier == "com.apple.calculator"
-            else {
-                handleImmediateLocalModeResponse(
-                    transcript: transcript, spokenText: "Switch to Calculator first to press a digit.")
-                return true
-            }
+        } else if let digit = PaceFastActionCommandParser.calculatorDigit(transcript),
+            let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier == "com.apple.calculator"
+        {
             result = PaceFastActionParseResult(
                 spokenText: "pressing \(digit).",
                 executionPlan: .serial(actions: [.pressKey(name: digit, modifiers: [])]),
