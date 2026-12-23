@@ -9,8 +9,10 @@ This is the per-file reference for Pace's source, scripts, and bundled resources
 | `leanring_buddyApp.swift` | ~340 | Menu bar app entry point. Uses `@NSApplicationDelegateAdaptor` with `CompanionAppDelegate` which validates the local tool registry at startup, warms only the selected local planner, creates the notch/panel managers, starts `CompanionManager`, launches versioned onboarding when needed, handles `pace://` deeplinks, and optionally installs runtime smoke hooks. Pace has no Dock icon; its resizable Command Center opens only on request. |
 | `PaceDeepLinkParser.swift` | ~77 | Pure parser for the `pace://` URL scheme (listen, chat, watch, panel). Reject-on-ambiguity rules, percent-decoding via URLComponents, and a hard 500-char chat-text cap because deeplinks are an external input surface. |
 | `CompanionManager.swift` | ~1336 | Class declaration and stored properties only — the god-class shell after Phase A decomposition. |
+| `PaceNewsReader.swift` | ~140 | Resolves spoken Hacker News ranks to headline text and discussion IDs. Reads a bounded pair of top-level comments. |
+| `PaceNewsReaderTests.swift` | ~136 | Exercises two-turn reading, website dispatch, speech output, and expired or missing references. |
 | `PaceQuickCommands.swift` | ~100 | Local command help, previews, browser focus checks and short-lived scroll follow-ups. |
-| `CompanionManager+AgentLoop.swift` | ~4420 | AI response routing and execution, including selected-planner teaching requests, same-lease awaited lessons, remote/mute-safe speech handling and owned replay after host finalization.
+| `CompanionManager+AgentLoop.swift` | ~4500 | AI response routing and execution, including selected-planner teaching requests, same-lease awaited lessons, remote/mute-safe speech handling and owned replay after host finalization.
 | `PaceTurnLease.swift` | ~30 | Pure generation registry used to reject cancelled or superseded routing results and queued planner speech before they can mutate the active turn. |
 | `CompanionManager+PrivateBindings.swift` | ~905 | Permission polling, LM Studio reachability, barge-in VAD, wake-word, shortcut bindings. |
 | `CompanionManager+Lifecycle.swift` | ~1000 | `start()`/`stop()`, permission requests, avatar/deeplink/chat entry points, and FIFO typed-turn queue draining between complete voice-agent turns. |

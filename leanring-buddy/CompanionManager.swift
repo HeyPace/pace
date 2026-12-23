@@ -430,6 +430,8 @@ final class CompanionManager: ObservableObject {
     // The action executor synthesises real mouse/keyboard events on the
     // user's behalf. Gated behind Info.plist EnableActions — when false,
     // every method here logs and returns without posting anything.
+    var newsReader = PaceNewsReader()
+    var previousNewsStory: PaceNewsReader.Reference?
     var previousQuickScroll: PaceScrollContinuation?
     var launchLearning = PaceLaunchLearning.shared
     lazy var actionExecutor: PaceActionExecutor = {

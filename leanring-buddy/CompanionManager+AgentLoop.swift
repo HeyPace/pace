@@ -1161,7 +1161,8 @@ extension CompanionManager {
         acceptedTurnIdentifier: String? = nil,
         scrollTargetWindowNumber: Int? = nil,
         learnedLaunch: PaceLaunchLearning.Match? = nil,
-        exactButton: PaceAXLabelPressResolver.ExactButton? = nil
+        exactButton: PaceAXLabelPressResolver.ExactButton? = nil,
+        newsRequest: PaceNewsReader.Request? = nil
     ) {
         let turnLease = turnLeaseRegistry.currentLease
         let timing = acceptedTurnIdentifier == nil ? nil : PaceLatencyBudget.shared.currentTurn
@@ -1281,7 +1282,31 @@ extension CompanionManager {
                         && toolObservations.filter { $0.toolName == "speak" && !$0.stopsActionPlan }.count
                             == spokenActionTexts.count
                         && !toolObservations.contains(where: \.stopsActionPlan)
-                    if explicitSpeechCompleted {
+                    if let newsRequest {
+                        if toolObservations.count == 1, toolObservations.first?.didOpenURL == true {
+                            currentTurnHUDState = .acting("Reading Hacker News…")
+                            let started = Date()
+                            let reading = try? await newsReader.read(newsRequest)
+                            guard isActiveTurn(turnLease) else { return }
+                            PaceAPIAuditLog.shared.record(
+                                subsystem: "browser", operation: "read_news", target: "Hacker News",
+                                durationMilliseconds: Int(-started.timeIntervalSinceNow * 1000),
+                                outcome: reading == nil ? "unavailable" : "read")
+                            if let reading {
+                                completedActionFeedback = reading.text
+                                previousNewsStory = .init(
+                                    id: reading.id, thread: activeConversationUserEvent?.threadRootID)
+                            } else {
+                                completedActionFeedback = "I couldn't read that Hacker News page. Please try again."
+                                currentTurnHUDState = .failed(completedActionFeedback)
+                            }
+                        } else {
+                            completedActionFeedback = "I couldn't open Hacker News."
+                            currentTurnHUDState = .failed(completedActionFeedback)
+                        }
+                        responseOverlayManager.updateStreamingText(completedActionFeedback)
+                        await streamingSentenceTTSPipeline.flushFinal(finalSpokenText: completedActionFeedback)
+                    } else if explicitSpeechCompleted {
                         completedActionFeedback = spokenActionTexts.joined(separator: "\n")
                     } else if let userFeedbackText =
                         PaceActionExecutionObservation
@@ -1324,7 +1349,7 @@ extension CompanionManager {
                 recordConversationTurn(
                     userTranscript: transcript, assistantResponse: completedActionFeedback,
                     recordsAssistantEvent: !explicitSpeechCompleted,
-                    recordsAssistantDerivedMemory: !explicitSpeechCompleted)
+                    recordsAssistantDerivedMemory: !explicitSpeechCompleted && newsRequest == nil)
             }
             responseOverlayManager.updateStreamingText(completedActionFeedback)
 
@@ -1339,7 +1364,7 @@ extension CompanionManager {
                         ? "fast local parser matched (no screenshot, VLM, or planner)"
                         : "learned local launch (no screenshot, VLM, or planner)",
                     rawPlannerOutput: "",
-                    spokenText: spokenText,
+                    spokenText: newsRequest == nil ? spokenText : completedActionFeedback,
                     parsedActionsSummary: Self.toolCallDebugSummary(
                         for: fastActionParseResult.executionPlan
                     ),
@@ -1640,6 +1665,8 @@ extension CompanionManager {
         defer { if !transferredToTextPlanner { glimmerPreview?.discard() } }
         guard validateScreenSuggestionRequestForPlanner(screenSuggestionContext, turnLease: turnLease) else { return }
         guard isActiveTurn(turnLease) else { return }
+        let previousStory = previousNewsStory
+        previousNewsStory = nil
         let previousScroll = previousQuickScroll
         previousQuickScroll = nil
         let allowsQuickCommands =
@@ -1974,6 +2001,24 @@ extension CompanionManager {
         }
 
         guard isActiveTurn(turnLease) else { return }
+        if allowsQuickCommands, activePacePadTurnIdentifier == nil {
+            let command = PaceFastActionCommandParser.quickCommandText(transcript)
+            if let request = PaceNewsReader.parse(
+                command, previous: previousStory, thread: activeConversationUserEvent?.threadRootID)
+            {
+                handleFastLocalActionPath(
+                    transcript: transcript,
+                    fastActionParseResult: .init(
+                        spokenText: "", executionPlan: .serial(actions: [.openURL(request.destination)])),
+                    acceptedTurnIdentifier: acceptedTurnIdentifier, newsRequest: request)
+                return
+            }
+            if previousStory != nil && PaceNewsReader.requestsComments(command) {
+                handleImmediateLocalModeResponse(
+                    transcript: transcript, spokenText: "Which Hacker News story number should I read?")
+                return
+            }
+        }
         if allowsQuickCommands,
             handleQuickCommand(transcript, previousScroll: previousScroll, turnID: acceptedTurnIdentifier)
         {
