@@ -94,12 +94,12 @@ const productSchema = {
 
               <div class="border-t border-[var(--color-border-subtle)] pt-5 mb-5">
                 <p class="text-xs font-mono uppercase tracking-widest text-[var(--color-text-muted)] mb-3">
-                  Includes
+                  {tier.featureHeading ?? "Includes"}
                 </p>
                 <ul class="space-y-2 text-sm text-[var(--color-text-secondary)]">
                   {tier.features.map((f) => (
                     <li class="flex gap-2">
-                      <span class="text-[var(--color-positive)] shrink-0" aria-hidden="true">✓</span>
+                      <span class="text-[var(--color-positive)] shrink-0" aria-hidden="true">{tier.cta.email === "purchase" ? "•" : "✓"}</span>
                       <span>{f}</span>
                     </li>
                   ))}

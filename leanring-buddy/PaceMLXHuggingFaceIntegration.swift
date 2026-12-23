@@ -31,10 +31,15 @@ nonisolated enum PaceMLXModelCache {
                 homeDirectoryURL.appendingPathComponent(root, isDirectory: true)
                     .appendingPathComponent(modelIdentifier, isDirectory: true))
         }
-        return candidates.first { containsCompleteModel(at: $0, requiresChatTemplate: requiresChatTemplate) }
+        return candidates.first { directory in
+            containsCompleteModel(
+                at: directory, modelIdentifier: modelIdentifier, requiresChatTemplate: requiresChatTemplate)
+        }
     }
 
-    private static func containsCompleteModel(at directory: URL, requiresChatTemplate: Bool) -> Bool {
+    private static func containsCompleteModel(
+        at directory: URL, modelIdentifier: String, requiresChatTemplate: Bool
+    ) -> Bool {
         func containsFile(_ name: String) -> Bool {
             let path = directory.appendingPathComponent(name).path
             var isDirectory: ObjCBool = false
@@ -49,6 +54,19 @@ nonisolated enum PaceMLXModelCache {
             names.contains(where: { $0.hasSuffix(".safetensors") && containsFile($0) })
         else { return false }
         if requiresChatTemplate && !containsChatTemplate(at: directory) { return false }
+        // This exact MLX conversion ships one file and a stale index from its
+        // two-shard source. MLX 3.32.3 loads the single file. Never apply this
+        // exception to another snapshot or a partially downloaded shard set.
+        if modelIdentifier == "mlx-community/Qwen3-VL-4B-Instruct-4bit",
+            directory.lastPathComponent == "2fd8dacbdb8f1e54b8c005f081ec5bf79c56376b"
+        {
+            let weights = directory.appendingPathComponent("model.safetensors").resolvingSymlinksInPath()
+            guard names.filter({ $0.hasSuffix(".safetensors") }) == ["model.safetensors"],
+                containsFile("preprocessor_config.json"),
+                let info = try? weights.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+            else { return false }
+            return info.isRegularFile == true && info.fileSize == 3_093_767_283
+        }
         let indexName = "model.safetensors.index.json"
         guard names.contains(indexName) else {
             // A cancelled multi-shard download may leave its first weight file

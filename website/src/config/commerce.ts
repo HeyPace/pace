@@ -6,8 +6,17 @@
  * manual purchase path; a product can be paid without pretending that an
  * automated checkout or in-app licence system exists.
  */
+const bundleQuestion = [
+  "Hi Sarthak,",
+  "",
+  "What does the $29 local model bundle add to the free preview on my Mac?",
+  "Which files would I receive, and how would I install them?",
+  "",
+  "My Mac model is [model and year].",
+].join("\r\n");
+
 const paceMailtoCheckout =
-  "mailto:hi@sarthakagrawal.dev?subject=Buy%20Pace%20(%2429)&body=Hi%20Sarthak%2C%20I%27d%20like%20to%20buy%20Pace%20for%20%2429.%20My%20Mac%20model%20is%3A%20";
+  `mailto:hi@sarthakagrawal.dev?subject=Before%20I%20buy%20Pace%20(%2429)&body=${encodeURIComponent(bundleQuestion)}`;
 
 export const studioInterestURL =
   "mailto:hi@sarthakagrawal.dev?subject=Pace%20Studio%20interest&body=Hi%20Sarthak%2C%20please%20let%20me%20know%20when%20Pace%20Studio%20is%20available.";
