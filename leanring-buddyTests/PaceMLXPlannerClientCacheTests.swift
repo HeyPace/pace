@@ -48,6 +48,60 @@ struct PaceMLXPlannerClientCacheTests {
         }
     }
 
+    @Test func onlyCompletePinnedVisionSnapshotCanIgnoreItsStaleShardIndex() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let model = "mlx-community/Qwen3-VL-4B-Instruct-4bit"
+        let revision = "2fd8dacbdb8f1e54b8c005f081ec5bf79c56376b"
+        let repo = PaceMLXModelCache.standardRepositoryDirectory(modelIdentifier: model, homeDirectoryURL: home)
+        let snapshot = repo.appendingPathComponent("snapshots/" + revision)
+        let refs = repo.appendingPathComponent("refs")
+        try FileManager.default.createDirectory(at: refs, withIntermediateDirectories: true)
+        try Data(revision.utf8).write(to: refs.appendingPathComponent("main"))
+        try writeCompleteModel(at: snapshot)
+        let index = #"{"weight_map":{"a":"model-00001-of-00002.safetensors","b":"model-00002-of-00002.safetensors"}}"#
+        try Data(index.utf8).write(to: snapshot.appendingPathComponent("model.safetensors.index.json"))
+        let tensor = snapshot.appendingPathComponent("model.safetensors")
+        let blob = repo.appendingPathComponent("fixture")
+        try FileManager.default.moveItem(at: tensor, to: blob)
+        try FileManager.default.createSymbolicLink(at: tensor, withDestinationURL: blob)
+        let file = try FileHandle(forWritingTo: blob)
+        defer { try? file.close() }
+        // Sparse fixture. No model download or inference.
+        try file.truncate(atOffset: 3_093_767_283)
+        func cached() -> URL? {
+            PaceMLXModelCache.cachedModelDirectory(modelIdentifier: model, homeDirectoryURL: home)
+        }
+        #expect(cached() == nil)
+        try Data("{}".utf8).write(to: snapshot.appendingPathComponent("preprocessor_config.json"))
+        #expect(cached()?.path == snapshot.path)
+        // Point two other cache entries at exactly the same files. Neither the
+        // model name alone nor the revision alone qualifies for the exception.
+        for (otherModel, otherRevision) in [
+            (model, String(repeating: "a", count: 40)), ("example/other", revision),
+        ] {
+            let otherRepo = PaceMLXModelCache.standardRepositoryDirectory(
+                modelIdentifier: otherModel, homeDirectoryURL: home)
+            let otherRefs = otherRepo.appendingPathComponent("refs")
+            let otherSnapshots = otherRepo.appendingPathComponent("snapshots")
+            try FileManager.default.createDirectory(at: otherRefs, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: otherSnapshots, withIntermediateDirectories: true)
+            try Data(otherRevision.utf8).write(to: otherRefs.appendingPathComponent("main"))
+            try FileManager.default.createSymbolicLink(
+                at: otherSnapshots.appendingPathComponent(otherRevision), withDestinationURL: snapshot)
+            #expect(
+                PaceMLXModelCache.cachedModelDirectory(
+                    modelIdentifier: otherModel, homeDirectoryURL: home) == nil)
+        }
+        try Data(revision.utf8).write(to: refs.appendingPathComponent("main"))
+        #expect(cached()?.path == snapshot.path)
+        try file.truncate(atOffset: 3_093_767_282)
+        #expect(cached() == nil)
+        try file.truncate(atOffset: 3_093_767_283)
+        try Data("partial".utf8).write(to: snapshot.appendingPathComponent("model-00001-of-00002.safetensors"))
+        #expect(cached() == nil)
+    }
+
     @Test func currentSnapshotTakesPriorityAndPartialShardsAreNotReused() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }

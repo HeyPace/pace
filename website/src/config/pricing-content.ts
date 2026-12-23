@@ -28,9 +28,11 @@ export const tiers = [
     name: "Pace",
     price: `$${paceBundlePrice}`,
     cadence: "one-time",
-    blurb:
-      "The free preview already lets you select the MLX planner and switch to Fast mode. Email us with your Mac model to confirm what the bundle adds and how you’ll receive it.",
-    cta: { label: `${paceCheckoutIsMailto ? "Email to buy Pace" : "Buy Pace"} — $${paceBundlePrice}`, href: paceCheckoutURL, email: paceCheckoutIsMailto ? "purchase" : undefined },
+    featureHeading: paceCheckoutIsMailto ? "What to confirm" : "Includes",
+    blurb: paceCheckoutIsMailto
+      ? "You can already run the MLX planner in Fast mode for free. Tell us your Mac model and ask what the bundle adds, which files you’d get and how to install them."
+      : "The free preview already lets you select the MLX planner and switch to Fast mode. Email us with your Mac model to confirm what the bundle adds and how you’ll receive it.",
+    cta: { label: paceCheckoutIsMailto ? "Ask about the bundle" : `Buy Pace — $${paceBundlePrice}`, href: paceCheckoutURL, email: paceCheckoutIsMailto ? "purchase" : undefined },
     features: [
       "Qwen3-4B planner via MLX, without LM Studio",
       "Qwen3-VL-4B for screen reading",

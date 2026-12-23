@@ -33,7 +33,7 @@ export function homeMarkdown() {
 export function pricingMarkdown() {
   return [fragmentMarkdown("pricing-intro"), ...tiers.map((tier) => [
     `## ${tier.name}`, `${tier.price} ${tier.cadence}`.trim(), tier.blurb, action(tier.cta),
-    "### Includes", tier.features.map((feature) => `- ${feature}`).join("\n"),
+    `### ${tier.featureHeading ?? "Includes"}`, tier.features.map((feature) => `- ${feature}`).join("\n"),
     "### Limits", tier.limits.map((limit) => `- ${limit}`).join("\n"),
   ].join("\n\n")), fragmentMarkdown("pricing-outro", { checkoutText })].join("\n\n");
 }
