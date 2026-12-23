@@ -49,9 +49,8 @@ final class CompanionManager: ObservableObject {
     var activePacePadTurnUsesOffDevicePlanner = false
     var pendingPacePadPhysicalSceneContext: String?
     @Published var lastTranscript: String?
-    /// Timestamp of the most recent PTT press, used to measure STT
-    /// latency (time from key press → final transcript arrival).
-    var pttPressedAt: Date?
+    /// Only the originating capture may close its timing record.
+    var captureTiming: TurnBudget?
     /// The live speech transcript shown as an in-progress user bubble in the
     /// chat panel while the user is talking. Holds the streaming partial
     /// during listening, then the final transcript through the turn, and is

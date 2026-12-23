@@ -340,6 +340,27 @@ struct PaceCaptureAcknowledgementTests {
         #expect(failures == 1 && finalized == 1)
     }
 
+    @Test func cancelledCaptureClosesOnlyItsOwnTimingRecord() throws {
+        let (root, manager, _, _) = try PacePowerManagerTests().fixture()
+        let budget = PaceLatencyBudget.shared
+        defer {
+            budget.cancelTurn()
+            manager.cancelActiveTurnTasks()
+            try? FileManager.default.removeItem(at: root)
+        }
+        manager.captureTiming = budget.startTurn(trigger: .pushToTalk)
+        manager.shortcutPressOwnsCapture = true
+        manager.handleShortcutTransition(.cancelled)
+        #expect(budget.currentTurn == nil && manager.captureTiming == nil)
+        manager.captureTiming = budget.startTurn(trigger: .pushToTalk)
+        manager.handleCaptureWithoutSpeech("Try again")
+        #expect(budget.currentTurn == nil && manager.captureTiming == nil)
+        manager.captureTiming = budget.startTurn(trigger: .pushToTalk)
+        let newer = budget.startTurn(trigger: .deeplink)
+        manager.cancelConversationCapture()
+        #expect(budget.currentTurn === newer && manager.captureTiming == nil)
+    }
+
     @Test func watchdogDiscardsProvisionalActionWithoutPlanning() async throws {
         let (root, manager, persister, _) = try PacePowerManagerTests().fixture()
         defer {

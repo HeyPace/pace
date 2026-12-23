@@ -1518,6 +1518,7 @@ extension CompanionManager {
     }
 
     func cancelConversationCapture() {
+        cancelCaptureTiming()
         clearDeferredKeyboardPress()
         shortcutPressOwnsCapture = false
         pendingKeyboardShortcutStartTask?.cancel()

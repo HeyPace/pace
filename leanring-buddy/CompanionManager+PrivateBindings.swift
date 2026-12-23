@@ -354,7 +354,16 @@ extension CompanionManager {
         lastPartialTranscriptFromActiveDictation = nil
     }
 
+    func cancelCaptureTiming() {
+        guard let captureTiming else { return }
+        self.captureTiming = nil
+        if PaceLatencyBudget.shared.currentTurn === captureTiming {
+            PaceLatencyBudget.shared.cancelTurn()
+        }
+    }
+
     func handleCaptureWithoutSpeech(_ message: String) {
+        cancelCaptureTiming()
         finishCaptureTranscriptFeedback()
         guard voiceState != .responding else { return }
         guard currentTurnHUDState.status != .failed else { return }
@@ -725,10 +734,7 @@ extension CompanionManager {
             responseOverlayManager.updateStreamingText("Starting microphone…")
 
             print("🎙️ PTT pressed — starting dictation (trigger=\(currentDictationTrigger))")
-            // Stamp PTT press for STT latency measurement.
-            pttPressedAt = pressedAt
-            // Start a per-turn latency budget tracker.
-            PaceLatencyBudget.shared.startTurn(trigger: .pushToTalk, pressedAt: pressedAt)
+            captureTiming = PaceLatencyBudget.shared.startTurn(trigger: .pushToTalk, pressedAt: pressedAt)
             prewarmFastAnswerCredentialsIfNeeded()
             if usesGlimmerForEverydayAnswers { PaceGlimmerRuntime.shared.preload() }
             // Fire the screen-context pre-warm in parallel with dictation.
@@ -820,17 +826,16 @@ extension CompanionManager {
                         _ = PaceAPIAuditLog.shared.beginTurn()
                         print("🗣️ Companion received transcript: \(finalTranscript)")
                         // Record STT latency: PTT press → final transcript.
-                        if let pressedAt = self.pttPressedAt {
+                        if let pressedAt = self.captureTiming?.timestamps[.pttPress] {
                             let sttMs = Int(Date().timeIntervalSince(pressedAt) * 1000)
                             let wordCount = finalTranscript.split(separator: " ").count
                             PaceTelemetryLog.recordSTTLatency(
                                 milliseconds: sttMs,
                                 transcriptWordCount: wordCount
                             )
-                            self.pttPressedAt = nil
                         }
-                        // Mark STT complete in the latency budget.
-                        PaceLatencyBudget.shared.mark(.sttComplete)
+                        self.captureTiming?.mark(.sttComplete)
+                        self.captureTiming = nil
                         PaceAnalytics.trackUserMessageSent(transcript: finalTranscript)
                         self.currentTurnHUDState = .understanding("Heard you · Working…")
                         self.responseOverlayManager.updateStreamingText("Heard you")
