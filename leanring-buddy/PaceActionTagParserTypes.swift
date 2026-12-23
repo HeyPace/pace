@@ -468,7 +468,9 @@ nonisolated enum PaceParsedAction {
         case .clickCandidates(let clickCandidateSet):
             let candidateCount = clickCandidateSet.candidates.count
             if candidateCount == 1, clickCandidateSet.clickCount == 1,
-                let candidate = clickCandidateSet.candidates.first, candidate.location == nil, let label = candidate.label {
+                let candidate = clickCandidateSet.candidates.first, candidate.location == nil,
+                let label = candidate.label
+            {
                 return "Click “\(label)”"
             }
             if clickCandidateSet.clickCount == 2 {

@@ -548,7 +548,7 @@ struct PaceMailComposeBodyCandidateMetadata: Equatable {
         "from:",
         "reply-to",
         "subject",
-        "search"
+        "search",
     ]
 }
 
@@ -569,13 +569,16 @@ struct PaceAXLabelPressResolver {
     }
 
     enum ButtonLookup {
-        case matched(ExactButton), unavailable, unsafe
+        case matched(ExactButton)
+        case unavailable
+        case unsafe
     }
 
     static func requestedButton(_ transcript: String) -> String? {
         let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let match = text.wholeMatch(
-            of: #/(?i)click (?:on )?([\p{L}\p{N}][\p{L}\p{N} &'’_-]{0,63})\.?/#)
+        guard
+            let match = text.wholeMatch(
+                of: #/(?i)click (?:on )?([\p{L}\p{N}][\p{L}\p{N} &'’_-]{0,63})\.?/#)
         else { return nil }
         let label = String(match.1).trimmingCharacters(in: .whitespaces)
         let words = label.lowercased().split(separator: " ")
@@ -607,7 +610,8 @@ struct PaceAXLabelPressResolver {
     static func exactButton(_ label: String) -> ButtonLookup {
         guard PaceScreenWatchSessionSnapshot.current().allowsScreenWatch else { return .unsafe }
         guard let process = NSWorkspace.shared.frontmostApplication?.processIdentifier,
-            process != getpid(), AXIsProcessTrusted() else { return .unavailable }
+            process != getpid(), AXIsProcessTrusted()
+        else { return .unavailable }
         let app = AXUIElementCreateApplication(process)
         guard let window = focusedWindowElement(in: app) else { return .unavailable }
         guard stringAttribute(kAXRoleAttribute as CFString, of: window) == kAXWindowRole else { return .unsafe }
@@ -615,13 +619,17 @@ struct PaceAXLabelPressResolver {
         guard case .matched(let match) = result else { return result }
         guard visibleAtCenter(match.element), PaceScreenWatchSessionSnapshot.current().allowsScreenWatch,
             focusedWindowElement(in: app) == window,
-            NSWorkspace.shared.frontmostApplication?.processIdentifier == process else { return .unsafe }
+            NSWorkspace.shared.frontmostApplication?.processIdentifier == process
+        else { return .unsafe }
         return result
     }
 
     static func findButton(_ label: String, in window: AXUIElement) -> ButtonLookup {
-        let attributes = [kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
-                          kAXEnabledAttribute, kAXChildrenAttribute] as CFArray
+        let attributes =
+            [
+                kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
+                kAXEnabledAttribute, kAXChildrenAttribute,
+            ] as CFArray
         var queue = [window]
         var index = 0
         var match: AXUIElement?
@@ -653,7 +661,8 @@ struct PaceAXLabelPressResolver {
                 var error = AXError.success
                 guard CFGetTypeID(value) == AXValueGetTypeID(),
                     AXValueGetValue(value as! AXValue, .axError, &error),
-                    error == .attributeUnsupported || error == .noValue else { return .unsafe }
+                    error == .attributeUnsupported || error == .noValue
+                else { return .unsafe }
             }
         }
         guard ContinuousClock.now < deadline else { return .unsafe }

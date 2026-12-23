@@ -201,7 +201,8 @@ extension PaceActionExecutor {
     ) async -> PaceActionExecutionObservation? {
         let startedAt = ProcessInfo.processInfo.systemUptime
         let observation = await dispatchSingleAction(
-            action, screenCaptures: screenCaptures, standaloneShortcutTarget: standaloneShortcutTarget, exactButton: exactButton)
+            action, screenCaptures: screenCaptures, standaloneShortcutTarget: standaloneShortcutTarget,
+            exactButton: exactButton)
         let outcomeText: String
         if let observation,
             observation.stopsAgentLoop

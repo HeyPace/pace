@@ -9,8 +9,10 @@ struct PaceScreenReadActivityTests {
     @Test func exactButtonsRequireASingleFinalCommand() {
         #expect(PaceAXLabelPressResolver.requestedButton("Click on Export CSV.") == "Export CSV")
         #expect(PaceAXLabelPressResolver.requestedButton("click Downloads") == "Downloads")
-        for text in ["click", "don't click Send", "click A then B", "click Save or Delete", "click Send?",
-                     "click One, click Two", "click Send\nclick Delete"] {
+        for text in [
+            "click", "don't click Send", "click A then B", "click Save or Delete", "click Send?",
+            "click One, click Two", "click Send\nclick Delete",
+        ] {
             #expect(PaceAXLabelPressResolver.requestedButton(text) == nil)
         }
         #expect(PaceFastActionCommandParser.parse(transcript: "click Downloads", isFinalTranscript: false) == nil)
@@ -36,11 +38,12 @@ struct PaceScreenReadActivityTests {
         let app = AXUIElementCreateApplication(getpid())
         let status = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windows)
         #expect(status == .success)
-        let root = try #require((windows as? [AXUIElement])?.first { element in
-            var title: CFTypeRef?
-            AXUIElementCopyAttributeValue(element, kAXTitleAttribute as CFString, &title)
-            return title as? String == window.title
-        })
+        let root = try #require(
+            (windows as? [AXUIElement])?.first { element in
+                var title: CFTypeRef?
+                AXUIElementCopyAttributeValue(element, kAXTitleAttribute as CFString, &title)
+                return title as? String == window.title
+            })
         func resolves() -> Bool {
             if case .matched = PaceAXLabelPressResolver.findButton("export", in: root) { return true }
             return false

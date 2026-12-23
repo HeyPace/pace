@@ -86,7 +86,8 @@ final class PaceVisionOCRClient {
     @MainActor
     func warmModelIfEnabled(_ enabled: Bool) -> Task<Void, Never>? {
         guard enabled, !startedModelWarmup,
-            recognizeTextOperation != nil || ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue,
+            recognizeTextOperation != nil
+                || ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue,
             let bitmap = NSBitmapImageRep(
                 bitmapDataPlanes: nil, pixelsWide: 480, pixelsHigh: 120, bitsPerSample: 8, samplesPerPixel: 4,
                 hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
@@ -97,14 +98,16 @@ final class PaceVisionOCRClient {
         NSColor.white.setFill()
         NSRect(x: 0, y: 0, width: 480, height: 120).fill()
         ("Open Downloads" as NSString).draw(
-            at: NSPoint(x: 30, y: 44), withAttributes: [.font: NSFont.systemFont(ofSize: 24), .foregroundColor: NSColor.black])
+            at: NSPoint(x: 30, y: 44),
+            withAttributes: [.font: NSFont.systemFont(ofSize: 24), .foregroundColor: NSColor.black])
         NSGraphicsContext.restoreGraphicsState()
         guard let sample = bitmap.representation(using: .png, properties: [:]) else { return nil }
         startedModelWarmup = true
         return Task(priority: .utility) {
             let start = ContinuousClock.now
             do {
-                _ = try await performTextRecognition(in: sample, screenshotWidthInPixels: 480, screenshotHeightInPixels: 120)
+                _ = try await performTextRecognition(
+                    in: sample, screenshotWidthInPixels: 480, screenshotHeightInPixels: 120)
                 print("Vision model prepared in \(start.duration(to: .now))")
             } catch {
                 startedModelWarmup = false

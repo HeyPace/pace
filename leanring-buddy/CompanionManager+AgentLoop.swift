@@ -2137,7 +2137,8 @@ extension CompanionManager {
             case .unsafe:
                 handleClarificationTurn(
                     transcript: transcript,
-                    clarification: .init(question: "I couldn’t identify one available button. Which control do you mean?", options: []))
+                    clarification: .init(
+                        question: "I couldn’t identify one available button. Which control do you mean?", options: []))
                 return
             case .unavailable:
                 break
