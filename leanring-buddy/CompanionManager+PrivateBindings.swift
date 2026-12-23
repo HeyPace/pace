@@ -519,53 +519,23 @@ extension CompanionManager {
         guard !transcriptArrivedSinceRelease else { return }
         transcriptSafetyTask?.cancel()
         transcriptSafetyTask = Task { [weak self] in
-            // WhisperKit's first finalize after launch
-            // takes 5-10s on its own, and the previous timeout dropped
-            // the user's words too aggressively. The fallback below
-            // also rescues turns that have a partial but no final.
-            try? await Task.sleep(nanoseconds: 12_000_000_000)
+            do { try await Task.sleep(for: .seconds(12)) } catch { return }
             guard !Task.isCancelled else { return }
-            await MainActor.run {
-                guard let self else { return }
-                guard !self.transcriptArrivedSinceRelease else { return }
-                // If WhisperKit gave us a partial but never finalized,
-                // use the partial as the transcript — better than
-                // dropping the whole turn as "no audio detected".
-                if let rescuedPartial = self.lastPartialTranscriptFromActiveDictation,
-                    !rescuedPartial.isEmpty
-                {
-                    print("🗣️ Final transcript timed out — rescuing partial: \(rescuedPartial)")
-                    self.transcriptArrivedSinceRelease = true
-                    self.lastTranscript = rescuedPartial
-                    self.lastPartialTranscriptFromActiveDictation = nil
-                    _ = PaceAPIAuditLog.shared.beginTurn()
-                    PaceAnalytics.trackUserMessageSent(transcript: rescuedPartial)
-                    self.currentTurnHUDState = .understanding("classifying intent")
-                    self.responseOverlayManager.updateStreamingText("Heard you")
-                    self.sendTranscriptToPlannerWithScreenshot(
-                        transcript: rescuedPartial, allowsPermissionPrompt: true,
-                        voiceThreadRootID: self.captureThreadRootID)
-                    return
-                }
-                print("⚠️ Transcript didn't arrive within 12s — resetting state")
-                PaceAPIAuditLog.shared.record(
-                    subsystem: "dictation",
-                    operation: "finalize_timeout",
-                    target: self.buddyDictationManager.transcriptionProvider.displayName,
-                    durationMilliseconds: 12000,
-                    outcome: "no_transcript",
-                    detail: "no partial captured"
-                )
-                self.responseOverlayManager.updateStreamingText("No speech recognized. Try again.")
-                self.responseOverlayManager.finishStreaming()
-                self.voiceState = .idle
-                self.currentTurnHUDState = .failed("No speech recognized. Try again.")
-                if self.isWalkingAvatarEnabled {
-                    self.avatarOverlayManager?.show()
-                }
-                self.currentDictationTrigger = .keyboard
-            }
+            self?.handleTranscriptSafetyTimeout()
         }
+    }
+
+    func handleTranscriptSafetyTimeout() {
+        guard !transcriptArrivedSinceRelease else { return }
+        PaceAPIAuditLog.shared.record(
+            subsystem: "dictation", operation: "finalize_timeout",
+            target: buddyDictationManager.transcriptionProvider.displayName,
+            durationMilliseconds: 12000, outcome: "no_final",
+            detail: lastPartialTranscriptFromActiveDictation == nil ? "no_preview" : "preview_discarded")
+        if buddyDictationManager.isFinalizingTranscript {
+            buddyDictationManager.cancelCurrentDictation(preserveDraftText: false)
+        }
+        handleCaptureWithoutSpeech("Couldn't confirm what you said. Try again.")
     }
 
     func deferKeyboardPress(threadRootID: String?, pressedAt: Date = Date(), maximumWait: Duration = .seconds(8)) {
@@ -813,10 +783,6 @@ extension CompanionManager {
                     && currentDictationTrigger == .keyboard && voiceThreadRootID == nil
                     && activeConversationLanguageMode != .japanesePractice
                 ? PaceGlimmerVoicePreview() : nil
-            let allowsSpeculativeAction =
-                voiceThreadRootID == nil
-                && (BuddyPushToTalkShortcut.currentShortcutOption != .rightOption
-                    || currentDictationTrigger != .keyboard)
             pendingKeyboardShortcutStartTask = Task { [weak self] in
                 guard let self else { return }
                 await self.buddyDictationManager.startDictation(
@@ -877,21 +843,7 @@ extension CompanionManager {
                                     && self.activeConversationLanguageMode != .japanesePractice
                                     && self.diagramOverlayController.document == nil
                                     && self.imageOverlayController.lastSuccessfulArtifact == nil))
-                    },
-                    speculativeFastAction: allowsSpeculativeAction
-                        ? { [weak self] stablePartial in
-                            Task { @MainActor [weak self] in
-                            guard let self else { return }
-                            print("⚡️ Speculative fast-action triggered: \(stablePartial)")
-                            // Mark STT complete early — the speculative
-                            // path bypasses the normal submit flow.
-                            PaceLatencyBudget.shared.mark(.sttComplete)
-                            // Execute the fast-action immediately.
-                            // This runs the same handleFastLocalActionPath
-                            // the normal path uses, but before PTT release.
-                            self.handleSpeculativeFastAction(transcript: stablePartial)
-                        }
-                        } : nil
+                    }
                 )
             }
         case .released:

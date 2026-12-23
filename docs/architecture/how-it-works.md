@@ -124,13 +124,13 @@ removed** — there is no code path that sends audio off the Mac.
 
 While you are still speaking, partial hypotheses flow through
 `PaceLocalAgreementStabilizer`, which publishes only the word prefixes that
-*agree across consecutive hypotheses* and never retracts stable text. This is
-what lets downstream stages start working on a partial transcript without
-flickering — and it is what the speculative fast-action path keys off of.
+*agree across consecutive hypotheses* and never retracts stable text. Previews can update
+captions and prepare a local answer. Only a final transcript can submit a
+voice command. A missing final clears the preview and asks for a retry.
 
 ## Stage 3 — route and gather context
 
-A finalized (or stable-partial) transcript hits `PaceIntentClassifier`, a **tiny
+A finalized transcript hits `PaceIntentClassifier`, a **tiny
 rule-based local classifier** — no model call. It routes the turn into one of a
 handful of lanes (chitchat, pure knowledge, screen description, screen action,
 phone-large-model, unknown). This is a latency lever: chitchat gets a canned

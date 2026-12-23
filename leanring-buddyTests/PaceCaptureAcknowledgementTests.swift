@@ -325,7 +325,45 @@ struct PaceCaptureAcknowledgementTests {
         #expect(cueCount == 0 && persister.events.isEmpty)
     }
 
-    @Test func emptyAndSpeculativelyConsumedFinalsDisarmFallbackWhilePreservingActiveReply() async throws {
+    @Test func missingFinalRejectsEvenRepeatedCommandPreviews() {
+        let manager = PacePushToTalkManager()
+        var failures = 0
+        var finalized = 0
+        manager.onCaptureFailure = { _ in failures += 1 }
+        manager.onTranscriptFinalized = { finalized += 1 }
+        for _ in 0..<3 { manager.handlePartialTranscriptUpdate("open Music") }
+        manager.finishCurrentDictationSessionIfNeeded(shouldSubmitFinalDraft: true)
+        #expect(failures == 1 && finalized == 0)
+        #expect(manager.latestRecognizedText.isEmpty)
+        manager.handleFinalTranscriptUpdate("open Notes")
+        manager.finishCurrentDictationSessionIfNeeded(shouldSubmitFinalDraft: true)
+        #expect(failures == 1 && finalized == 1)
+    }
+
+    @Test func watchdogDiscardsProvisionalActionWithoutPlanning() async throws {
+        let (root, manager, persister, _) = try PacePowerManagerTests().fixture()
+        defer {
+            manager.cancelActiveTurnTasks()
+            try? FileManager.default.removeItem(at: root)
+        }
+        let planner = RecordingPlanner()
+        manager.plannerClient = planner
+        manager.textOnlyPlannerClient = planner
+        manager.voiceState = .listening
+        manager.liveSpeechDraft = "open Music"
+        manager.lastPartialTranscriptFromActiveDictation = "open Music"
+        manager.transcriptArrivedSinceRelease = false
+        manager.scheduleTranscriptSafetyFallback()
+        let timer = try #require(manager.transcriptSafetyTask)
+        manager.handleTranscriptSafetyTimeout()
+        await timer.value
+        #expect(timer.isCancelled && manager.transcriptArrivedSinceRelease)
+        #expect(manager.voiceState == .idle && manager.currentTurnHUDState.status == .failed)
+        #expect(manager.liveSpeechDraft.isEmpty && manager.lastPartialTranscriptFromActiveDictation == nil)
+        #expect(manager.currentTurnDispatchTask == nil && planner.calls == 0 && persister.events.isEmpty)
+    }
+
+    @Test func emptyFinalsDisarmFallbackWhilePreservingActiveReply() async throws {
         let (root, manager, persister, _) = try PacePowerManagerTests().fixture()
         defer {
             manager.voiceStateCancellable?.cancel()
@@ -348,7 +386,7 @@ struct PaceCaptureAcknowledgementTests {
         manager.voiceStateCancellable?.cancel()
         let activeHUD = PaceTurnHUDState.acting("Current speculative answer")
         var submitted = 0
-        for finalTranscript in ["", "Open Music."] {
+        for finalTranscript in ["", "   "] {
             manager.voiceState = .responding
             manager.currentTurnHUDState = activeHUD
             manager.liveSpeechDraft = "Keep the current reply display"
@@ -357,8 +395,8 @@ struct PaceCaptureAcknowledgementTests {
             manager.scheduleTranscriptSafetyFallback()
             let safetyTask = try #require(manager.transcriptSafetyTask)
             manager.buddyDictationManager.deliverFinalDictationTranscript(
-                finalDraftText: finalTranscript, finalTranscriptText: finalTranscript, shouldSubmitFinalDraft: true,
-                speculativeTranscriptExecutedThisSession: "open Music", submitDraftText: { _ in submitted += 1 })
+                finalDraftText: finalTranscript, finalTranscriptText: finalTranscript.trimmingCharacters(in: .whitespaces), shouldSubmitFinalDraft: true,
+                submitDraftText: { _ in submitted += 1 })
             #expect(manager.transcriptArrivedSinceRelease && manager.transcriptSafetyTask == nil)
             #expect(manager.lastPartialTranscriptFromActiveDictation == nil && safetyTask.isCancelled)
             await safetyTask.value
