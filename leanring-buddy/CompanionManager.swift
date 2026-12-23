@@ -845,6 +845,7 @@ final class CompanionManager: ObservableObject {
     var powerCatalogDiscoveryOverride: (() async -> PaceDiscoveredAutomationCatalog)?
     var reusableWorkAuthoringPlannerOverride: (any BuddyPlannerClient)?
     var hasRecordedCurrentTurnSpeechUserContext = false
+    var activePowerDependencies: [PaceManagedPower] = []
     var activeManagedPower: PaceManagedPower?
     var localMediaCatalog = PaceLocalMediaCatalog()
     var managedPowerStore = PaceManagedPowerStore()
@@ -1182,6 +1183,10 @@ final class CompanionManager: ObservableObject {
         PacePlannerTierStore.loadConfiguration().cliDirectUpstream
     }()
 
+    @Published var automaticGlimmerEnabled = UserDefaults.standard.bool(forKey: "PaceAutomaticGlimmer") {
+        didSet { UserDefaults.standard.set(automaticGlimmerEnabled, forKey: "PaceAutomaticGlimmer") }
+    }
+
     @Published var fastEverydayAnswersEnabled = PacePlannerTierStore.fastEverydayAnswersEnabled()
 
     /// The provider Direct-API turns will target when tier == .directAPI.
@@ -1234,6 +1239,7 @@ final class CompanionManager: ObservableObject {
     /// hold until the LAST one finishes.
     var headlessOffDevicePlannerCallCount: Int = 0 { didSet { refreshOffDeviceIndicator() } }
 
+    @Published var isWakeWordRunning = false
     @Published var isAlwaysListeningEnabled: Bool =
         PaceUserPreferencesStore
         .bool(.isAlwaysListeningEnabled, default: false)

@@ -27,8 +27,7 @@ extension CompanionManager {
                 let isAuthorized: () -> Bool = { [weak self] in
                     guard let self, self.turnLeaseRegistry.isCurrent(turnLease) else { return false }
                     guard let presentedPower else { return true }
-                    return self.managedPowerStore.isEnabled(presentedPower.identifier)
-                        && (try? self.managedPowerStore.validateCurrent(presentedPower)) != nil
+                    return self.activeManagedPower == presentedPower && self.managedPowerExecutionIsAuthorized
                 }
                 let observation = await self.mediaOverlayController.presentCard(
                     request, mayPresent: isAuthorized,
@@ -141,7 +140,9 @@ extension CompanionManager {
     var managedPowerExecutionIsAuthorized: Bool {
         guard let activeManagedPower else { return true }
         let store = managedPowerStore
-        return store.isEnabled(activeManagedPower.identifier) && (try? store.validateCurrent(activeManagedPower)) != nil
+        return ([activeManagedPower] + activePowerDependencies).allSatisfy {
+            store.isEnabled($0.identifier) && (try? store.validateCurrent($0)) != nil
+        }
     }
 
     @discardableResult
@@ -251,7 +252,7 @@ extension CompanionManager {
                 let powers = store.list(catalog: discovered.catalog)
                 let snapshot = PaceChatPowerCatalog(entries: powers.map(PaceChatPowerCatalog.Entry.init(power:)))
                 powerCatalog = snapshot
-                feedback = snapshot.plainTextSummary
+                feedback = snapshot.plainTextSummary + "\n" + PacePowerComposition.usage
                 spokenSummary = snapshot.countSummary
             case .show(let target):
                 let power = try catalogPower ?? store.resolve(target, catalog: discovered.catalog)
@@ -268,8 +269,11 @@ extension CompanionManager {
                 let usesJavaScript: Bool
                 if case .program = power.reference {
                     let data = try Data(contentsOf: store.validateCurrent(power))
-                    usesJavaScript = try JSONDecoder().decode(PaceProgramDefinition.self, from: data).nodes
-                        .containsJavaScript
+                    let program = try JSONDecoder().decode(PaceProgramDefinition.self, from: data)
+                    guard program.components == nil else {
+                        throw PaceManagedPowerError.invalid("Use recompose power \(power.name) from A then B.")
+                    }
+                    usesJavaScript = program.nodes.containsJavaScript
                 } else {
                     usesJavaScript = false
                 }

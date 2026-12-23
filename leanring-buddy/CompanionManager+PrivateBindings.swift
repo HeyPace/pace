@@ -177,6 +177,9 @@ extension CompanionManager {
     /// and resumes the instant PTT releases. Idempotent: invoking
     /// `start()` again is a no-op on the spotter side.
     func bindWakeWordSpotterObservation() {
+        if let spotter = wakeWordSpotter as? PaceAppleSpeechWakeWordSpotter {
+            spotter.$isRecognitionLive.removeDuplicates().assign(to: &$isWakeWordRunning)
+        }
         wakeWordToggleCancellable = $isAlwaysListeningEnabled
             .receive(on: DispatchQueue.main)
             .sink { [weak self] isEnabled in
@@ -757,6 +760,7 @@ extension CompanionManager {
             // Start a per-turn latency budget tracker.
             PaceLatencyBudget.shared.startTurn(trigger: .pushToTalk, pressedAt: pressedAt)
             prewarmFastAnswerCredentialsIfNeeded()
+            if usesGlimmerForEverydayAnswers { PaceGlimmerRuntime.shared.preload() }
             // Fire the screen-context pre-warm in parallel with dictation.
             // VLM + OCR run during the user's natural speech time (~2-5s)
             // and the result is awaited by the agent loop's first step —
@@ -804,6 +808,11 @@ extension CompanionManager {
             // must not extend this manager's lifetime past app teardown.
             shortcutPressOwnsCapture = true
             let captureMode = currentDictationTrigger.captureMode
+            let glimmerPreview: PaceGlimmerVoicePreview? =
+                usesGlimmerForEverydayAnswers && isSpeculativePlannerRaceEnabled
+                    && currentDictationTrigger == .keyboard && voiceThreadRootID == nil
+                    && activeConversationLanguageMode != .japanesePractice
+                ? PaceGlimmerVoicePreview() : nil
             let allowsSpeculativeAction =
                 voiceThreadRootID == nil
                 && (BuddyPushToTalkShortcut.currentShortcutOption != .rightOption
@@ -819,6 +828,18 @@ extension CompanionManager {
                     updateDraftText: { [weak self] partialTranscript in
                         // Capture identity is checked before this synchronous MainActor delivery.
                         let trimmedPartial = partialTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if let self, let glimmerPreview {
+                            if self.usesGlimmerForEverydayAnswers && self.isSpeculativePlannerRaceEnabled
+                                && self.buddyDictationManager.isRecordingFromKeyboardShortcut
+                                && self.diagramOverlayController.document == nil
+                                && self.imageOverlayController.lastSuccessfulArtifact == nil
+                                && PaceGlimmerRuntime.shared.isRunning
+                            {
+                                glimmerPreview.update(trimmedPartial)
+                            } else {
+                                glimmerPreview.discard()
+                            }
+                        }
                         guard !trimmedPartial.isEmpty else { return }
                         PaceLatencyBudget.shared.mark(.firstDraft)
                         self?.lastPartialTranscriptFromActiveDictation = trimmedPartial
@@ -849,7 +870,13 @@ extension CompanionManager {
                         self.responseOverlayManager.updateStreamingText("Heard you")
                         self.sendTranscriptToPlannerWithScreenshot(
                             transcript: finalTranscript, allowsPermissionPrompt: true,
-                            voiceThreadRootID: voiceThreadRootID)
+                            voiceThreadRootID: voiceThreadRootID,
+                            glimmerPreview: glimmerPreview?.confirm(
+                                finalTranscript,
+                                eligible: self.usesGlimmerForEverydayAnswers && self.isSpeculativePlannerRaceEnabled
+                                    && self.activeConversationLanguageMode != .japanesePractice
+                                    && self.diagramOverlayController.document == nil
+                                    && self.imageOverlayController.lastSuccessfulArtifact == nil))
                     },
                     speculativeFastAction: allowsSpeculativeAction
                         ? { [weak self] stablePartial in

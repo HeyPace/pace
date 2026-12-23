@@ -154,6 +154,7 @@ struct PaceChatPanelView: View {
                     powerBrowser = PacePowerBrowserLocation(catalog: nil, category: nil)
                 }
             }
+            PaceChatQuickControls(companionManager: companionManager)
             PaceChatOptionsMenu(companionManager: companionManager)
         }
         .padding(.horizontal, 14)

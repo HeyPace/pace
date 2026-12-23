@@ -974,6 +974,17 @@ extension CompanionManager {
             )
         }
 
+        if isAlwaysListeningEnabled,
+            previouslyHadMicrophone != hasMicrophonePermission
+                || previouslyHadSpeechRecognition != hasSpeechRecognitionPermission
+        {
+            if hasMicrophonePermission && hasSpeechRecognitionPermission {
+                wakeWordSpotter.start()
+            } else {
+                wakeWordSpotter.stop()
+            }
+        }
+
         // Track individual permission grants as they happen
         if !previouslyHadAccessibility && hasAccessibilityPermission {
             PaceAnalytics.trackPermissionGranted(permission: "accessibility")

@@ -163,6 +163,7 @@ struct PacePanelChatView: View {
                     powerBrowser = PacePowerBrowserLocation(catalog: nil, category: nil)
                 }
             }
+            PaceChatQuickControls(companionManager: companionManager)
             PaceChatOptionsMenu(companionManager: companionManager)
             if !isEmbeddedInNotch {
                 iconButton(systemName: "xmark", help: "Close conversation") {
@@ -484,6 +485,7 @@ struct PacePanelChatView: View {
 
     private var plannerLabel: String {
         switch companionManager.activePlannerTier {
+        case .museGlimmer: return "Glimmer"
         case .local: return "local planner"
         case .appleFoundationModels: return "Apple Intelligence"
         case .cliBridge: return "CLI bridge"

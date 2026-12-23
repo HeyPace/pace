@@ -64,6 +64,7 @@ nonisolated enum PaceModelRole: String, CaseIterable {
 /// several cloud tiers collapse to the same "≈ 0 local RAM" bucket.
 nonisolated enum PacePlannerMemoryVariant: Equatable {
     /// LM Studio `qwen3-30b-a3b` — the local default. Large resident set.
+    case glimmer30B
     case localLMStudioQwen3_30B
     /// Bundled in-process MLX `Qwen3-4B-Instruct-2507-bf16`.
     case localMLXQwen3_4BBF16
@@ -78,6 +79,7 @@ nonisolated enum PacePlannerMemoryVariant: Equatable {
     /// Estimated resident RAM in GB while this planner variant is loaded.
     var estimatedResidentRAMGB: Double {
         switch self {
+        case .glimmer30B: return 18.0
         case .localLMStudioQwen3_30B:  return 18.6
         case .localMLXQwen3_4BBF16:    return 8.0
         case .localMLXQwen3_4B4Bit:    return 3.0
@@ -89,6 +91,7 @@ nonisolated enum PacePlannerMemoryVariant: Equatable {
     /// Short label for the chosen-model column in the breakdown row.
     var displayLabel: String {
         switch self {
+        case .glimmer30B: return "Muse Glimmer 1.5 (4-bit)"
         case .localLMStudioQwen3_30B:  return "LM Studio Qwen3-30B"
         case .localMLXQwen3_4BBF16:    return "MLX Qwen3-4B (bf16)"
         case .localMLXQwen3_4B4Bit:    return "MLX Qwen3-4B (4-bit)"
@@ -104,7 +107,7 @@ nonisolated enum PacePlannerMemoryVariant: Equatable {
         switch self {
         case .appleFoundationModels, .cloudOffDevice:
             return true
-        case .localLMStudioQwen3_30B, .localMLXQwen3_4BBF16, .localMLXQwen3_4B4Bit:
+        case .glimmer30B, .localLMStudioQwen3_30B, .localMLXQwen3_4BBF16, .localMLXQwen3_4B4Bit:
             return false
         }
     }
@@ -469,6 +472,7 @@ nonisolated enum PaceModelMemoryBudget {
         bundledMLXPlannerModelIdentifier: String
     ) -> PacePlannerMemoryVariant {
         switch tier {
+        case .museGlimmer: return .glimmer30B
         case .appleFoundationModels:
             return .appleFoundationModels
         case .cliBridge, .cliDirect, .directAPI:
