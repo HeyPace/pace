@@ -395,8 +395,9 @@ struct PaceCaptureAcknowledgementTests {
             manager.scheduleTranscriptSafetyFallback()
             let safetyTask = try #require(manager.transcriptSafetyTask)
             manager.buddyDictationManager.deliverFinalDictationTranscript(
-                finalDraftText: finalTranscript, finalTranscriptText: finalTranscript.trimmingCharacters(in: .whitespaces), shouldSubmitFinalDraft: true,
-                submitDraftText: { _ in submitted += 1 })
+                finalDraftText: finalTranscript,
+                finalTranscriptText: finalTranscript.trimmingCharacters(in: .whitespaces),
+                shouldSubmitFinalDraft: true, submitDraftText: { _ in submitted += 1 })
             #expect(manager.transcriptArrivedSinceRelease && manager.transcriptSafetyTask == nil)
             #expect(manager.lastPartialTranscriptFromActiveDictation == nil && safetyTask.isCancelled)
             await safetyTask.value
