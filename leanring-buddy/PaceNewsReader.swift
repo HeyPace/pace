@@ -61,11 +61,12 @@ nonisolated struct PaceNewsReader: Sendable {
     var fetch: @Sendable (URL) async throws -> Data = { try await Self.download($0) }
 
     func read(_ request: Request) async throws -> Reading {
-        let data = try await fetch(URL(string: request.destination)!)
         try Task.checkCancellation()
-        let document = try Self.document(data)
         switch request {
         case .story(let rank):
+            let data = try await fetch(URL(string: request.destination)!)
+            try Task.checkCancellation()
+            let document = try Self.document(data)
             let rows = try document.nodes(forXPath: "//tr[@id and td/span[@class='rank' and text()='\(rank).']]")
             guard rows.count == 1, let row = rows.first as? XMLElement,
                 let id = Int(row.attribute(forName: "id")?.stringValue ?? ""), id > 0,
@@ -74,17 +75,59 @@ nonisolated struct PaceNewsReader: Sendable {
             else { throw URLError(.cannotParseResponse) }
             return Reading(text: title, id: id)
         case .comments(let id):
-            guard try document.nodes(forXPath: "//tr[@id='\(id)']//span[@class='titleline']").count == 1 else {
-                throw URLError(.cannotParseResponse)
-            }
-            let nodes = try document.nodes(forXPath: "//tr[td[@indent='0']]//div[starts-with(@class,'commtext')]")
-            let comments = nodes.compactMap { Self.excerpt($0.stringValue) }.prefix(2)
-            guard !comments.isEmpty else {
-                return Reading(text: "I couldn't find readable comments on that story.", id: id)
-            }
-            let text = comments.enumerated().map { "Comment \($0.offset + 1). \($0.element)" }.joined(separator: "\n")
-            return Reading(text: text, id: id)
+            return try await readComments(id)
         }
+    }
+
+    private struct Item: Decodable, Sendable {
+        let id: Int
+        let type: String
+        let kids: [Int]?
+        let parent: Int?
+        let text: String?
+        let deleted: Bool?
+        let dead: Bool?
+    }
+
+    private func item(_ id: Int) async throws -> Item {
+        try Task.checkCancellation()
+        guard id > 0, let url = URL(string: "https://hacker-news.firebaseio.com/v0/item/\(id).json") else {
+            throw URLError(.badURL)
+        }
+        let data = try await fetch(url)
+        let item = try JSONDecoder().decode(Item.self, from: data)
+        guard item.id == id, item.deleted != true, item.dead != true else {
+            throw URLError(.cannotParseResponse)
+        }
+        return item
+    }
+
+    private func readComments(_ id: Int) async throws -> Reading {
+        let story = try await item(id)
+        guard story.type == "story" else { throw URLError(.cannotParseResponse) }
+        guard let ids = story.kids, !ids.isEmpty else {
+            return Reading(text: "There are no comments on that story yet.", id: id)
+        }
+        // Keep the API's ranking even when the second reply arrives first.
+        let comments = await withTaskGroup(of: (Int, String?).self) { group in
+            for (rank, child) in ids.prefix(2).enumerated() {
+                group.addTask {
+                    guard let comment = try? await item(child), comment.type == "comment", comment.parent == id,
+                        let text = comment.text
+                    else { return (rank, nil) }
+                    let html = "<html><head></head><body>" + text + "</body></html>"
+                    guard let document = try? Self.document(Data(html.utf8)) else { return (rank, nil) }
+                    return (rank, Self.excerpt(document.rootElement()?.stringValue))
+                }
+            }
+            var results = [String?](repeating: nil, count: 2)
+            for await (rank, text) in group { results[rank] = text }
+            return results.compactMap { $0 }
+        }
+        try Task.checkCancellation()
+        guard !comments.isEmpty else { throw URLError(.cannotParseResponse) }
+        let text = comments.enumerated().map { "Comment \($0.offset + 1). \($0.element)" }.joined(separator: "\n")
+        return Reading(text: text, id: id)
     }
 
     private static func excerpt(_ raw: String?) -> String? {
@@ -123,7 +166,7 @@ nonisolated struct PaceNewsReader: Sendable {
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
         configuration.urlCredentialStorage = nil
-        configuration.timeoutIntervalForResource = 4
+        configuration.timeoutIntervalForResource = 3
         configuration.urlCache = nil
         return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
     }()
@@ -134,7 +177,7 @@ nonisolated struct PaceNewsReader: Sendable {
         var data = Data()
         defer { bytes.task.cancel() }
         for try await byte in bytes {
-            guard data.count < 2_000_000 else { throw URLError(.dataLengthExceedsMaximum) }
+            guard data.count < 512_000 else { throw URLError(.dataLengthExceedsMaximum) }
             data.append(byte)
         }
         return data

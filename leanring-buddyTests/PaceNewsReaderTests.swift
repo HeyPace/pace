@@ -12,16 +12,6 @@ struct PaceNewsReaderTests {
         Mac &amp; Linux updates</a></span></td></tr>
         </table></body></html>
         """
-    private static let discussion = """
-        <html><head></head><body><table>
-        <tr id="42"><td><span class="titleline">Mac &amp; Linux updates</span></td></tr>
-        <tr><td indent="0"></td><td><div class="commtext c00">I’ve tried it.</div></td></tr>
-        <tr><td indent="1"></td><td><div class="commtext c00">Nested reply</div></td></tr>
-        <tr><td indent="0"></td><td><div class="commtext c00">Another perspective.</div></td></tr>
-        <tr><td indent="0"></td><td><div class="commtext c00">Third comment.</div></td></tr>
-        </table></body></html>
-        """
-
     @Test func exactSpokenSequenceUsesOneDestinationPerTurnAndReadsOnlyTheRequestedText() async throws {
         let helper = PacePowerManagerTests()
         let (root, manager, _, speech) = try helper.fixture()
@@ -42,11 +32,16 @@ struct PaceNewsReaderTests {
             return true
         }
         let frontPage = Self.frontPage
-        let discussion = Self.discussion
         manager.newsReader.fetch = { url in
             switch url.absoluteString {
             case "https://news.ycombinator.com/": return Data(frontPage.utf8)
-            case "https://news.ycombinator.com/item?id=42": return Data(discussion.utf8)
+            case "https://hacker-news.firebaseio.com/v0/item/42.json":
+                return Data(#"{"type":"story","id":42,"kids":[7,8,9]}"#.utf8)
+            case "https://hacker-news.firebaseio.com/v0/item/7.json":
+                try await Task.sleep(for: .milliseconds(10))
+                return Data(#"{"type":"comment","parent":42,"id":7,"text":"I’ve <i>tried</i> it."}"#.utf8)
+            case "https://hacker-news.firebaseio.com/v0/item/8.json":
+                return Data(#"{"type":"comment","parent":42,"id":8,"text":"Another perspective."}"#.utf8)
             default: throw URLError(.badURL)
             }
         }
@@ -63,7 +58,9 @@ struct PaceNewsReaderTests {
         #expect(destinations == ["https://news.ycombinator.com/", "https://news.ycombinator.com/item?id=42"])
         let reply = speech.spokenTexts.dropFirst().joined(separator: " ")
         #expect(reply.contains("I’ve tried it.") && reply.contains("Another perspective."))
-        #expect(!reply.contains("Nested reply") && !reply.contains("Third comment"))
+        let first = try #require(reply.range(of: "I’ve tried it."))
+        let second = try #require(reply.range(of: "Another perspective."))
+        #expect(first.lowerBound < second.lowerBound)
         #expect(planner.calls == 0)
         manager.previousNewsStory?.expiry = .now
         await run("Click on it and read me the comments also")
@@ -118,7 +115,11 @@ struct PaceNewsReaderTests {
         let source = Self.frontPage
         let reader = PaceNewsReader { _ in Data(source.utf8) }
         await #expect(throws: URLError.self) { try await reader.read(.story(3)) }
-        await #expect(throws: URLError.self) { try await reader.read(.comments(55)) }
+        let wrongParent = PaceNewsReader { url in
+            if url.lastPathComponent == "55.json" { return Data(#"{"type":"story","id":55,"kids":[5]}"#.utf8) }
+            return Data(#"{"type":"comment","parent":99,"id":5,"text":"Wrong discussion"}"#.utf8)
+        }
+        await #expect(throws: URLError.self) { try await wrongParent.read(.comments(55)) }
         let previous = PaceNewsReader.Reference(id: 42, thread: "topic")
         let expired = PaceNewsReader.Reference(id: 42, thread: "topic", expiry: .now)
         let command = "read the comments"
