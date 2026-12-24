@@ -455,13 +455,19 @@ extension CompanionManager {
             }
     }
 
+    var hasWorkToStop: Bool {
+        if voiceState != .idle || queuedChatTurnCount > 0 || ttsClient.isPlaying { return true }
+        guard let userEvent = activeConversationUserEvent else { return false }
+        return conversationRecorder.event(withIdentifier: userEvent.eventID)?.deliveryState == .accepted
+    }
+
     func bindShortcutTransitions() {
         globalPushToTalkShortcutMonitor.onStopRequested = { [weak self] in
-            guard let self, voiceState != .idle || queuedChatTurnCount > 0
+            guard let self, hasWorkToStop
             else { return }
             let lease = turnLeaseRegistry.currentLease
             Task { @MainActor [weak self] in
-                guard let self, turnLeaseRegistry.isCurrent(lease) else { return }
+                guard let self, turnLeaseRegistry.isCurrent(lease), hasWorkToStop else { return }
                 queuedChatTurnDrainTask?.cancel()
                 queuedChatTurnDrainTask = nil
                 clearQueuedChatTurns()

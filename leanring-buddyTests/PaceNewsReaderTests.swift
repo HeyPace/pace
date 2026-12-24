@@ -12,6 +12,21 @@ struct PaceNewsReaderTests {
         Mac &amp; Linux updates</a></span></td></tr>
         </table></body></html>
         """
+    @Test func interruptedExternalTextStaysOutOfPlannerHistory() throws {
+        let (root, manager, _, _) = try PacePowerManagerTests().fixture()
+        defer {
+            manager.cancelActiveTurnTasks()
+            try? FileManager.default.removeItem(at: root)
+        }
+        manager.beginConversationRequest("read the comments")
+        manager.activeReplyOrigin = .newsReading
+        manager.activeConversationVisibleAssistantText = "Words from a stranger"
+        manager.interruptConversationRequest()
+        let reading = try #require(manager.chatSession.userFacingMessages.last { $0.origin == .newsReading })
+        #expect(manager.chatSession.plannerHistory(forThreadRootID: reading.id, excludingTurnID: nil).isEmpty)
+        #expect(manager.activeReplyOrigin == .assistant)
+    }
+
     @Test func exactSpokenSequenceUsesOneDestinationPerTurnAndReadsOnlyTheRequestedText() async throws {
         let helper = PacePowerManagerTests()
         let (root, manager, _, speech) = try helper.fixture()

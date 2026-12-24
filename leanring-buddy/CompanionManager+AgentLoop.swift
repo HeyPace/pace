@@ -1304,6 +1304,7 @@ extension CompanionManager {
                             completedActionFeedback = "I couldn't open Hacker News."
                             currentTurnHUDState = .failed(completedActionFeedback)
                         }
+                        activeReplyOrigin = .newsReading
                         responseOverlayManager.updateStreamingText(completedActionFeedback)
                         await streamingSentenceTTSPipeline.flushFinal(finalSpokenText: completedActionFeedback)
                     } else if explicitSpeechCompleted {

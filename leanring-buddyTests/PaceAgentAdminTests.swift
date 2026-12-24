@@ -175,6 +175,22 @@ final class PaceAgentAdminTests: XCTestCase {
         XCTAssertLessThan(standalone, .milliseconds(200))
     }
 
+    func testIdleVoiceTurnRemainsStoppableOnlyUntilItFinishes() throws {
+        let (root, manager, _, _) = try PacePowerManagerTests().fixture()
+        defer {
+            manager.cancelActiveTurnTasks()
+            try? FileManager.default.removeItem(at: root)
+        }
+        manager.beginConversationRequest("read it")
+        manager.voiceState = .idle
+        XCTAssertTrue(manager.hasWorkToStop)
+        manager.recordConversationTurn(userTranscript: "read it", assistantResponse: "done")
+        XCTAssertFalse(manager.hasWorkToStop)
+        for request in ["preview delete the file", "preview close the document", "preview rename this file"] {
+            XCTAssertTrue(manager.showQuickCommandHelp(request))
+        }
+    }
+
     func testDoubleEscapeDoesNotConsumeKeyboardEvents() throws {
         let monitor = GlobalPushToTalkShortcutMonitor(shortcutOption: .rightOption)
         var stops = 0

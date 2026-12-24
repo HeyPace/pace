@@ -70,6 +70,7 @@ extension CompanionManager {
             transcript,
             origin: typedEventIdentifier == nil ? .voice : .typed,
             eventIdentifier: typedEventIdentifier ?? UUID().uuidString, threadRootID: voiceThreadRootID)
+        activeReplyOrigin = .assistant
         activeConversationPlannerTranscript = transcript
         activeConversationAssistantEventIdentifier = UUID().uuidString
         activeConversationVisibleAssistantText = ""
@@ -96,6 +97,7 @@ extension CompanionManager {
             }
         }
         activeConversationVisibleAssistantText = ""
+        activeReplyOrigin = .assistant
         activeConversationUserEvent = nil
         activeConversationPlannerTranscript = nil
         activeConversationScreenSuggestionContext = nil
@@ -115,7 +117,7 @@ extension CompanionManager {
             conversationRecorder.record(
                 ConversationEvent(
                     eventID: eventIdentifier,
-                    turnID: userEvent.turnID, role: .pace, origin: .assistant, text: visiblePrefix,
+                    turnID: userEvent.turnID, role: .pace, origin: activeReplyOrigin, text: visiblePrefix,
                     deliveryState: .interrupted))
         } else if let lastConversationAssistantEventIdentifier,
             ttsClient.isPlaying || voiceState == .responding
@@ -191,6 +193,7 @@ extension CompanionManager {
             activePacePadTurnUsesOffDevicePlanner = false
         }
         if ownsActiveStream {
+            activeReplyOrigin = .assistant
             liveSpeechDraft = ""
             streamingSentenceTTSPipeline.finalizeInFlightStreamedTextForTurn()
             activeConversationVisibleAssistantText = ""

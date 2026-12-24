@@ -302,6 +302,7 @@ final class CompanionManager: ObservableObject {
     var activeConversationScreenSuggestionContext: PaceScreenSuggestionRequestContext?
     var captureThreadRootID: String?
     var pendingTypedConversationEventIdentifier: String?
+    var activeReplyOrigin: ConversationEvent.Origin = .assistant
     var activeConversationVisibleAssistantText = ""
     var activeConversationAssistantEventIdentifier: String?
     var lastConversationAssistantEventIdentifier: String?

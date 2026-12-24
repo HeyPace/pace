@@ -37,7 +37,9 @@ extension CompanionManager {
                 ?? PaceFastActionCommandParser.parse(transcript: request)
             // Keep unknown dry runs inert. Let ordinary document previews use normal routing.
             if prefix == "preview", preview == nil,
-                !Set(request.split(separator: " ")).isDisjoint(with: ["pdf", "document", "file", "image", "photo"])
+                request.trimmingCharacters(in: .whitespaces).wholeMatch(
+                    of: #/(?:the|my|this|that|a) (?:pdf|document|file|image|photo)(?: on (?:my|the) desktop)?/#
+                ) != nil
             {
                 return false
             }
