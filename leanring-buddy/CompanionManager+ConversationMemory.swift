@@ -70,6 +70,7 @@ extension CompanionManager {
             transcript,
             origin: typedEventIdentifier == nil ? .voice : .typed,
             eventIdentifier: typedEventIdentifier ?? UUID().uuidString, threadRootID: voiceThreadRootID)
+        activeReplyOrigin = .assistant
         activeConversationPlannerTranscript = transcript
         activeConversationAssistantEventIdentifier = UUID().uuidString
         activeConversationVisibleAssistantText = ""
@@ -96,6 +97,7 @@ extension CompanionManager {
             }
         }
         activeConversationVisibleAssistantText = ""
+        activeReplyOrigin = .assistant
         activeConversationUserEvent = nil
         activeConversationPlannerTranscript = nil
         activeConversationScreenSuggestionContext = nil
@@ -115,7 +117,7 @@ extension CompanionManager {
             conversationRecorder.record(
                 ConversationEvent(
                     eventID: eventIdentifier,
-                    turnID: userEvent.turnID, role: .pace, origin: .assistant, text: visiblePrefix,
+                    turnID: userEvent.turnID, role: .pace, origin: activeReplyOrigin, text: visiblePrefix,
                     deliveryState: .interrupted))
         } else if let lastConversationAssistantEventIdentifier,
             ttsClient.isPlaying || voiceState == .responding
@@ -174,6 +176,7 @@ extension CompanionManager {
         userEventIdentifier: String? = nil,
         recordsAssistantEvent: Bool = true,
         recordsAssistantDerivedMemory: Bool = true,
+        assistantOrigin: ConversationEvent.Origin = .assistant,
         powerCatalog: PaceChatPowerCatalog? = nil
     ) {
         let isRemoteResponse = activePacePadTurnIdentifier != nil
@@ -190,6 +193,7 @@ extension CompanionManager {
             activePacePadTurnUsesOffDevicePlanner = false
         }
         if ownsActiveStream {
+            activeReplyOrigin = .assistant
             liveSpeechDraft = ""
             streamingSentenceTTSPipeline.finalizeInFlightStreamedTextForTurn()
             activeConversationVisibleAssistantText = ""
@@ -234,7 +238,7 @@ extension CompanionManager {
             conversationRecorder.record(
                 ConversationEvent(
                     eventID: assistantEventIdentifier,
-                    turnID: stableTurnId, role: .pace, origin: .assistant, text: visibleAssistantResponse,
+                    turnID: stableTurnId, role: .pace, origin: assistantOrigin, text: visibleAssistantResponse,
                     createdAt: recordedAt, speechRequest: spokenRequest, powerCatalog: powerCatalog))
         }
         if ownsActiveStream {

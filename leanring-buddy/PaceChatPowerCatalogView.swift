@@ -144,6 +144,7 @@ struct PaceChatPowerCatalogBrowser: View {
     let useExample: (String) -> Void
     let performAction: (PaceChatPowerCatalog.Entry, PaceChatPowerCatalog.Action) -> Void
 
+    @ObservedObject private var experiment = PaceSearchExperiment.shared
     @State private var connections: [PacePowerConnection] = []
     @State private var category: PaceChatPowerCatalog.Category?
     @State private var query = ""
@@ -179,13 +180,7 @@ struct PaceChatPowerCatalogBrowser: View {
             powers.map(PacePowerBrowserResult.power)
             + (activeScope == nil ? connections.map(PacePowerBrowserResult.connection) : [])
             + (search.isEmpty ? [] : PaceToolRegistry.localTools.map(PacePowerBrowserResult.builtInAction))
-        return results.compactMap { result in
-            result.searchRank(for: search).map { (result: result, rank: $0) }
-        }.sorted { first, second in
-            if first.rank != second.rank { return first.rank < second.rank }
-            let comparison = first.result.name.localizedStandardCompare(second.result.name)
-            return comparison == .orderedSame ? first.result.id < second.result.id : comparison == .orderedAscending
-        }.map(\.result)
+        return PaceSearchOrder.ranked(results, query: search, candidate: experiment.evidence.usesCandidate)
     }
 
     var body: some View {
@@ -250,6 +245,7 @@ struct PaceChatPowerCatalogBrowser: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
                         Button {
+                            experiment.chose("action/" + definition.canonicalName, query: search, results: results)
                             useExample(definition.exampleUtterance)
                         } label: {
                             Label("Use example", systemImage: "text.bubble")
@@ -271,6 +267,7 @@ struct PaceChatPowerCatalogBrowser: View {
                         Text(connection.status).font(DS.Typography.calloutStrong)
                             .foregroundStyle(DS.Colors.textSecondary)
                         Button {
+                            experiment.chose("connection/" + connection.id, query: search, results: results)
                             useConnection(connection)
                         } label: {
                             Label("Use in chat", systemImage: "text.bubble")
@@ -452,6 +449,7 @@ struct PaceChatPowerCatalogBrowser: View {
         _ label: String, icon: String, entry: PaceChatPowerCatalog.Entry, action: PaceChatPowerCatalog.Action
     ) -> some View {
         Button {
+            experiment.chose("power/" + entry.id, query: search, results: filteredEntries)
             performAction(entry, action)
         } label: {
             Label(label, systemImage: icon).font(DS.Typography.calloutStrong)

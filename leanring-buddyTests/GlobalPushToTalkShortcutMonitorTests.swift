@@ -1,5 +1,6 @@
 import Combine
 import CoreGraphics
+import Foundation
 import Testing
 @testable import Pace
 
@@ -49,8 +50,12 @@ struct GlobalPushToTalkShortcutMonitorTests {
         try await Task.sleep(for: .milliseconds(240))
         #expect(transitions.isEmpty)
 
+        #expect(monitor.pressStartedAt == nil)
         monitor.handleRightOptionEvent(.flagsChanged, keyCode: 61, flags: rightOption)
+        let afterPress = Date()
         try await Task.sleep(for: .milliseconds(240))
+        let started = try #require(monitor.pressStartedAt)
+        #expect(started <= afterPress)
         monitor.handleRightOptionEvent(.leftMouseDown, keyCode: 0, flags: rightOption)
         monitor.handleRightOptionEvent(.flagsChanged, keyCode: 61, flags: [])
         #expect(transitions == [.pressed, .cancelled])
@@ -67,6 +72,26 @@ struct GlobalPushToTalkShortcutMonitorTests {
         monitor.recoverMissedModifierRelease(modifierFlagsRawValue: leftOption.rawValue)
         #expect(transitions == [.pressed, .cancelled, .pressed, .released, .pressed, .released])
         withExtendedLifetime(observation) {}
+    }
+
+    @Test func functionPTapStopsOnDoubleEscapeWithoutConsumingEvents() throws {
+        let stopped = DispatchSemaphore(value: 0)
+        let tap = PaceFunctionPEventTap(
+            onStop: { stopped.signal() },
+            didTransition: { _ in
+                Issue.record("Escape must not trigger push-to-talk")
+            })
+        let escape = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: true))
+        escape.flags = []
+        escape.timestamp = 1
+        #expect(tap.handle(.keyDown, event: escape) != nil)
+        _ = tap.handle(.leftMouseDown, event: escape)
+        escape.timestamp += 100_000_000
+        _ = tap.handle(.keyDown, event: escape)
+        #expect(stopped.wait(timeout: .now()) == .timedOut)
+        escape.timestamp += 100_000_000
+        #expect(tap.handle(.keyDown, event: escape) != nil)
+        #expect(stopped.wait(timeout: .now()) == .success)
     }
 
     @Test func functionPConsumesOnlyItsOwnKeyPairAndReleasesInEitherOrder() {

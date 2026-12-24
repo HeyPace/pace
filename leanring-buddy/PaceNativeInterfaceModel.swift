@@ -782,7 +782,7 @@ nonisolated enum PaceCommandCenterDestination: String, CaseIterable, Identifiabl
         case .voice: return "Voice"
         case .cloudBridge: return "Off-device model"
         case .about: return "About"
-        case .debug: return "Developer details"
+        case .debug: return "Agent admin"
         case .doctor: return "Help & diagnostics"
         }
     }
@@ -807,7 +807,7 @@ nonisolated enum PaceCommandCenterDestination: String, CaseIterable, Identifiabl
         case .voice: return "Choose listening, transcription, and spoken-response behavior."
         case .cloudBridge: return "Configure an explicitly off-device reasoning option."
         case .about: return "Version information and Pace’s local-first promise."
-        case .debug: return "Inspect low-level runtime information for troubleshooting."
+        case .debug: return "Measure real turns, run offline checks and tune Power search on this Mac."
         case .doctor: return "Check readiness and recover from setup problems."
         }
     }
@@ -843,7 +843,7 @@ nonisolated enum PaceCommandCenterDestination: String, CaseIterable, Identifiabl
         case .voice: return "waveform"
         case .cloudBridge: return "antenna.radiowaves.left.and.right"
         case .about: return "info.circle"
-        case .debug: return "ladybug"
+        case .debug: return "waveform.path.ecg"
         case .doctor: return "stethoscope"
         }
     }

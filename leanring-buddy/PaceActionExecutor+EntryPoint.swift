@@ -50,6 +50,13 @@ extension PaceActionExecutor {
         return receipt.observations
     }
 
+    private static func launchIdentity(_ url: String) -> String {
+        guard var parts = URLComponents(string: url), let host = parts.host else { return url }
+        parts.host = host.lowercased()
+        if parts.path.isEmpty { parts.path = "/" }
+        return parts.string ?? url
+    }
+
     func executeActionPlanWithReceipt(
         _ actionExecutionPlan: PaceActionExecutionPlan,
         screenCaptures: [CompanionScreenCapture],
@@ -88,7 +95,22 @@ extension PaceActionExecutor {
             for (actionIndex, action) in step.actions.enumerated() {
                 guard !Task.isCancelled, executionGeneration == applicationTargetGeneration else { return receipt() }
 
+                if checksRepeatedClick, hasAttemptedInspectionRecovery, case .openURL(let url) = action,
+                    plannerOpenedURLs.contains(Self.launchIdentity(url))
+                {
+                    observations.append(
+                        .init(
+                            toolName: "open_url", summary: "Skipped duplicate launch during inspection recovery.",
+                            userFacingSummary: "I already opened that page but couldn’t verify it. I stopped there.",
+                            terminalReason: .inspectionInterrupted))
+                    return receipt()
+                }
                 if var observation = await executeSingleAction(action, screenCaptures: screenCaptures) {
+                    if checksRepeatedClick, executionGeneration == applicationTargetGeneration,
+                        observation.didOpenURL, case .openURL(let url) = action
+                    {
+                        plannerOpenedURLs.insert(Self.launchIdentity(url))
+                    }
                     if observation.setOfMarkRecovery != nil {
                         observation.setOfMarkRecovery?.unattemptedActionCount =
                             actionExecutionPlan.flattenedActions.count - executedActions.count - 1
@@ -173,10 +195,14 @@ extension PaceActionExecutor {
 
     func executeSingleAction(
         _ action: PaceParsedAction,
-        screenCaptures: [CompanionScreenCapture]
+        screenCaptures: [CompanionScreenCapture],
+        standaloneShortcutTarget: Int32? = nil,
+        exactButton: PaceAXLabelPressResolver.ExactButton? = nil
     ) async -> PaceActionExecutionObservation? {
         let startedAt = ProcessInfo.processInfo.systemUptime
-        let observation = await dispatchSingleAction(action, screenCaptures: screenCaptures)
+        let observation = await dispatchSingleAction(
+            action, screenCaptures: screenCaptures, standaloneShortcutTarget: standaloneShortcutTarget,
+            exactButton: exactButton)
         let outcomeText: String
         if let observation,
             observation.stopsAgentLoop
@@ -201,7 +227,9 @@ extension PaceActionExecutor {
 
     func dispatchSingleAction(
         _ action: PaceParsedAction,
-        screenCaptures: [CompanionScreenCapture]
+        screenCaptures: [CompanionScreenCapture],
+        standaloneShortcutTarget: Int32? = nil,
+        exactButton: PaceAXLabelPressResolver.ExactButton? = nil
     ) async -> PaceActionExecutionObservation? {
         guard managedPowerExecutionCheck?() != false else {
             return .init(
@@ -224,6 +252,21 @@ extension PaceActionExecutor {
         case .doubleClick(let location):
             return await clickWithReceipt(at: location, screenCaptures: screenCaptures, clickCount: 2)
         case .clickCandidates(let clickCandidateSet):
+            if let exactButton {
+                let activity = PaceScreenReadActivity.shared.beginReading()
+                defer { PaceScreenReadActivity.shared.endReading(activity) }
+                guard actionsAreEnabled, readMyScreenIsEnabled(),
+                    clickCandidateSet.candidates.count == 1, clickCandidateSet.clickCount == 1,
+                    clickCandidateSet.candidates.first?.label == exactButton.label,
+                    PaceAXLabelPressResolver.pressExactButton(exactButton)
+                else {
+                    return .init(
+                        toolName: "click_candidates", summary: "Could not confirm the original button press.",
+                        userFacingSummary: "I couldn’t confirm that button. Check the window before trying again.",
+                        terminalReason: .inspectionInterrupted)
+                }
+                return .init(toolName: "click_candidates", summary: "Sent the button press. Result not verified.")
+            }
             return await clickBestCandidate(clickCandidateSet, screenCaptures: screenCaptures)
         case .type(let textToType):
             guard actionsAreEnabled else { return nil }
@@ -246,7 +289,8 @@ extension PaceActionExecutor {
         case .undoLastMutation:
             return undoLastMutation()
         case .pressKey(let keyName, let modifiers):
-            return await pressKey(named: keyName, withModifiers: modifiers)
+            return await pressKey(
+                named: keyName, withModifiers: modifiers, standaloneShortcutTarget: standaloneShortcutTarget)
         case .readClipboard:
             return readClipboardText()
         case .snapWindow(let snapWindowRequest):

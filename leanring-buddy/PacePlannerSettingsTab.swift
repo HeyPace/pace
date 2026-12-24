@@ -119,6 +119,8 @@ struct PacePlannerSettingsTab: View {
 
     private func plannerTierLabels(for plannerTier: PacePlannerTier) -> (title: String, subtitle: String) {
         switch plannerTier {
+        case .museGlimmer:
+            return ("Muse Glimmer 1.5", "Local text and actions · llama.cpp · 15.7 GB · no API fees")
         case .local:
             return (
                 "Local model",
@@ -150,6 +152,8 @@ struct PacePlannerSettingsTab: View {
     @ViewBuilder
     private var plannerActiveTierConfigurationSection: some View {
         switch companionManager.activePlannerTier {
+        case .museGlimmer:
+            PaceGlimmerSetupView()
         case .local:
             plannerLocalDetailPanel
         case .cliBridge:

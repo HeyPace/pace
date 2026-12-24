@@ -260,6 +260,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             window.orderOut(nil)
         }
         menuBarOverlayManager?.hide()
+        PaceGlimmerRuntime.shared.stop()
         PaceCompanionServer.shared.stop()
         companionManager.stop()
         // Stop this process's keepalive heartbeat. A future Pace launch starts

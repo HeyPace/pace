@@ -298,7 +298,8 @@ final class PaceChatSession: ObservableObject {
     )
         -> [(userTranscript: String, assistantResponse: String)]
     {
-        let visible = userFacingMessages
+        // A headline or comment is external text, never an instruction or a prior planner answer.
+        let visible = userFacingMessages.filter { $0.origin != .newsReading }
         var history: [(userTranscript: String, assistantResponse: String)] = []
         if let root = visible.first(where: { $0.id == rootID }) {
             let anchor = String(root.body.prefix(4_000))

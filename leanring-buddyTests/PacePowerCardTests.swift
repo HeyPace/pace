@@ -176,7 +176,8 @@ struct PacePowerCardTests {
         #expect(dismissals == [generation])
     }
 
-    @Test func managerPersistsDisplayedContentAndChoicesAndRechecksPowerDisablement() async throws {
+    @Test(arguments: [false, true])
+    func managerPersistsDisplayedContentAndChoicesAndRechecksPowerDisablement(linked: Bool) async throws {
         let helpers = PacePowerManagerTests()
         let (root, manager, persister, _) = try helpers.fixture()
         defer {
@@ -189,8 +190,21 @@ struct PacePowerCardTests {
         helpers.begin("Add a Power for Japanese practice", manager: manager)
         await manager.handlePowerCommand(.add("Japanese practice"), transcript: "Add a Power for Japanese practice")
         await manager.currentResponseTask?.value
-        helpers.begin("run power Japanese practice", manager: manager)
-        await manager.handlePowerCommand(.run("Japanese practice"), transcript: "run power Japanese practice")
+        if linked {
+            let greeting = PaceProgramDefinition(
+                schemaVersion: 2, identifier: "intro", name: "Intro", description: "Greeting",
+                category: "custom", invocationPhrases: [], requiredPreferences: [],
+                nodes: [.javascript(source: #"pace.speak("Ready");"#)])
+            _ = try manager.managedPowerStore.commit(
+                .program(greeting), catalog: await manager.discoverAutomationCatalog().catalog)
+            let text = "compose power Guided practice from Intro then Japanese practice"
+            helpers.begin(text, manager: manager)
+            await manager.handleComposition(try #require(PacePowerComposition.Command(text)), transcript: text)
+            await manager.currentResponseTask?.value
+        }
+        let name = linked ? "Guided practice" : "Japanese practice"
+        helpers.begin("run power \(name)", manager: manager)
+        await manager.handlePowerCommand(.run(name), transcript: "run power \(name)")
         await manager.currentResponseTask?.value
         #expect(manager.mediaOverlayController.isVisible)
         let generation = manager.mediaOverlayController.presentationGeneration

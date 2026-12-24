@@ -192,12 +192,6 @@ private enum BuddyDictationStartSource {
 private struct BuddyDictationDraftCallbacks {
     let updateDraftText: @MainActor (String) -> Void
     let submitDraftText: @MainActor (String) -> Void
-    /// Fired when a stable partial transcript matches a deterministic
-    /// fast-action command (e.g. "open Music"). The action can start
-    /// before PTT release, saving ~200-500ms of perceived latency.
-    /// The final transcript is still checked — if it differs from the
-    /// speculative partial, the normal path runs.
-    let speculativeFastAction: ((String) -> Void)?
 }
 
 @MainActor
@@ -350,6 +344,7 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
     private var activeStartSource: BuddyDictationStartSource?
     private var activeCaptureSessionIdentifier = UUID()
     private let captureAcknowledgementGate = PaceCaptureAcknowledgementGate()
+    var onDisplayDraft: ((String) -> Void)?
     var onAudioCaptured: ((PaceCapturedAudio) -> Void)?
     var onNoSpeechRecognized: (() -> Void)?
     var onTranscriptFinalized: (() -> Void)?
@@ -385,16 +380,6 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
     private var lazyCloseGeneration: Int = 0
     private var isAudioEngineKeptWarm: Bool = false
 
-    /// Speculative fast-action: tracks the stable partial that was
-    /// speculatively executed so the final transcript can be checked
-    /// against it. If they match, the normal path is skipped.
-    private var speculativeExecutedTranscript: String?
-    /// Minimum word count in a stable partial before we trust it
-    /// enough to speculatively execute. 2 words catches "open Music",
-    /// "volume up", "undo that" while avoiding false triggers on
-    /// single-word partials like "open".
-    private let speculativeMinWordCount = 2
-
     override init() {
         let transcriptionProvider = BuddyTranscriptionProviderFactory.makeDefaultProvider()
         self.transcriptionProvider = transcriptionProvider
@@ -407,8 +392,7 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
         onEndOfUtterance: @escaping () -> Void,
         currentDraftText: String,
         updateDraftText: @escaping @MainActor (String) -> Void,
-        submitDraftText: @escaping @MainActor (String) -> Void,
-        speculativeFastAction: ((String) -> Void)? = nil
+        submitDraftText: @escaping @MainActor (String) -> Void
     ) async {
         await startPushToTalk(
             startSource: captureMode == .handsFree ? .microphoneButton : .keyboardShortcut,
@@ -419,8 +403,7 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
             shouldAutomaticallySubmitFinalDraftOnStop:
                 currentDraftText
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-                .isEmpty,
-            speculativeFastAction: speculativeFastAction
+                .isEmpty
         )
     }
 
@@ -512,8 +495,7 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
         currentDraftText: String,
         updateDraftText: @escaping @MainActor (String) -> Void,
         submitDraftText: @escaping @MainActor (String) -> Void,
-        shouldAutomaticallySubmitFinalDraftOnStop: Bool,
-        speculativeFastAction: ((String) -> Void)? = nil
+        shouldAutomaticallySubmitFinalDraftOnStop: Bool
     ) async {
         guard !isDictationInProgress else { return }
         guard !usesJapanesePracticeTranscription || isJapanesePracticeTranscriptionReady else {
@@ -570,8 +552,7 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
         localAgreementStabilizer.reset()
         draftCallbacks = BuddyDictationDraftCallbacks(
             updateDraftText: updateDraftText,
-            submitDraftText: submitDraftText,
-            speculativeFastAction: speculativeFastAction
+            submitDraftText: submitDraftText
         )
         activeStartSource = startSource
         activeCaptureSessionIdentifier = UUID()
@@ -721,7 +702,8 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
         let transcriptionProvider = selectedTranscriptionProvider
         print("🎙️ PacePushToTalkManager: opening transcription provider \(transcriptionProvider.displayName)")
         let contextualPhrases = PaceTranscriptionContextualPhraseBuilder.phrasesForCurrentTurn(
-            additionalTerms: additionalContextualPhrases?() ?? [])
+            additionalTerms: additionalContextualPhrases?() ?? [],
+            compactEnglishPrompt: (transcriptionProvider as? WhisperKitTranscriptionProvider)?.languageMode == .english)
         if !contextualPhrases.isEmpty {
             print("🎙️ PacePushToTalkManager: biasing transcription with \(contextualPhrases.count) local phrases")
         }
@@ -758,6 +740,17 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
         guard activeCaptureSessionIdentifier == captureSessionIdentifier, !Task.isCancelled else {
             activeTranscriptionSession.cancel()
             return
+        }
+        (activeTranscriptionSession as? PaceDisplayDraftSession)?.setDisplayDraftHandler { [weak self] text in
+            Task { @MainActor in
+                guard let self, self.activeCaptureSessionIdentifier == captureSessionIdentifier,
+                    !self.hasReceivedFinalTranscript
+                else { return }
+                self.captureAcknowledgementGate.deliverRecognitionResult(for: captureSessionIdentifier) {
+                    guard !self.isFinalizingTranscript, !self.hasReceivedFinalTranscript else { return }
+                    self.onDisplayDraft?(text)
+                }
+            }
         }
         self.activeTranscriptionSession = activeTranscriptionSession
         print("🎙️ PacePushToTalkManager: provider ready, starting audio engine")
@@ -816,51 +809,6 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
         guard stablePartialTranscript != latestStablePartialTranscript else { return }
 
         latestStablePartialTranscript = stablePartialTranscript
-        guard !stablePartialTranscript.isEmpty else { return }
-
-        // Speculative fast-action: if the stable partial is long enough
-        // and matches a deterministic fast-action command, fire it
-        // immediately — before PTT release. This saves ~200-500ms of
-        // perceived latency for common commands like "open Music" or
-        // "volume up". Only fires once per session.
-        checkSpeculativeFastAction(stablePartialTranscript)
-    }
-
-    /// Check if a stable partial transcript matches a deterministic
-    /// fast-action command. If so, fire the speculative callback so
-    /// the action starts before PTT release.
-    private func checkSpeculativeFastAction(_ stablePartial: String) {
-        // Only fire once per session.
-        guard speculativeExecutedTranscript == nil else { return }
-        guard let callbacks = draftCallbacks, callbacks.speculativeFastAction != nil else { return }
-
-        // Require at least N words to avoid false triggers on partials
-        // like "open" or "volume" that could be the start of a longer
-        // command.
-        let wordCount = stablePartial.split(separator: " ").count
-        guard wordCount >= speculativeMinWordCount else { return }
-
-        // Run the same deterministic parser the normal path uses.
-        // If it matches, the command is safe to execute speculatively
-        // because fast-action commands are all reversible.
-        guard PaceFastActionCommandParser.parse(transcript: stablePartial, isFinalTranscript: false) != nil else {
-            return
-        }
-
-        speculativeExecutedTranscript = stablePartial
-        print("⚡️ Speculative fast-action on stable partial: \"\(stablePartial)\"")
-        callbacks.speculativeFastAction?(stablePartial)
-    }
-
-    /// Lowercase and strip punctuation/whitespace so a final transcript
-    /// like "Open Music." matches the stable partial "open music" it was
-    /// speculatively executed from.
-    private static func normalizedForSpeculativeComparison(_ transcriptText: String) -> String {
-        transcriptText
-            .lowercased()
-            .components(separatedBy: CharacterSet.punctuationCharacters)
-            .joined()
-            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Track how much real audio we delivered to the recogniser this
@@ -924,12 +872,20 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
         }
     }
 
-    private func finishCurrentDictationSessionIfNeeded(shouldSubmitFinalDraft: Bool) {
+    func finishCurrentDictationSessionIfNeeded(shouldSubmitFinalDraft: Bool) {
         guard !hasFinishedCurrentDictationSession else { return }
         hasFinishedCurrentDictationSession = true
 
         finalizeFallbackWorkItem?.cancel()
         finalizeFallbackWorkItem = nil
+
+        // An error or deadline can end recognition after a plausible but incomplete command.
+        if shouldSubmitFinalDraft && !hasReceivedFinalTranscript {
+            activeTranscriptionSession?.cancel()
+            resetSessionState()
+            reportCaptureFailure("Couldn't confirm what you said. Try again.")
+            return
+        }
 
         let finalDraftText = composeDraftText(withTranscribedText: latestRecognizedText)
         let finalTranscriptText = latestRecognizedText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -938,11 +894,6 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
         if !shouldSubmitFinalDraft && !finalDraftText.isEmpty {
             currentDraftCallbacks?.updateDraftText(finalDraftText)
         }
-
-        // Capture the speculative marker BEFORE resetSessionState()
-        // clears it — the dedup check below must see the value from
-        // the session that just ended, not the freshly reset nil.
-        let speculativeTranscriptExecutedThisSession = speculativeExecutedTranscript
 
         // Release already removed the tap and scheduled the engine close. A slow
         // transcript must not extend microphone use beyond the original deadline.
@@ -953,13 +904,12 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
         deliverFinalDictationTranscript(
             finalDraftText: finalDraftText, finalTranscriptText: finalTranscriptText,
             shouldSubmitFinalDraft: shouldSubmitFinalDraft,
-            speculativeTranscriptExecutedThisSession: speculativeTranscriptExecutedThisSession,
             submitDraftText: currentDraftCallbacks?.submitDraftText)
     }
 
     func deliverFinalDictationTranscript(
         finalDraftText: String, finalTranscriptText: String, shouldSubmitFinalDraft: Bool,
-        speculativeTranscriptExecutedThisSession: String?, submitDraftText: (@MainActor (String) -> Void)?
+        submitDraftText: (@MainActor (String) -> Void)?
     ) {
         onTranscriptFinalized?()
         guard shouldSubmitFinalDraft else { return }
@@ -968,28 +918,6 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
             return
         }
 
-        // Speculative fast-action: if the final transcript matches
-        // the speculative partial, the action already executed via
-        // the speculativeFastAction callback — skip submitDraftText
-        // entirely to avoid double-execution. The CompanionManager
-        // already spoke the confirmation and updated UI. Comparison
-        // ignores case and punctuation because Apple Speech finals
-        // often add punctuation the stable partial lacked ("Open
-        // Music." vs "open music") — an exact match would defeat the
-        // dedup and re-execute the action.
-        if let speculative = speculativeTranscriptExecutedThisSession,
-            Self.normalizedForSpeculativeComparison(finalTranscriptText)
-                == Self.normalizedForSpeculativeComparison(speculative)
-        {
-            print("⚡️ Speculative fast-action confirmed — skipping normal submit (action already executed)")
-            return
-        }
-
-        // If a speculative action fired but the final transcript
-        // differs, the speculative action was a subset (e.g., "open
-        // Music" when the full command was "open Music and play next
-        // song"). The normal path runs — the planner sees the action
-        // was already partially done and handles the rest.
         submitDraftText?(finalDraftText)
     }
 
@@ -1086,7 +1014,6 @@ final class PacePushToTalkManager: NSObject, ObservableObject {
         )
         microphoneButtonRecordingStartedAt = nil
         lastRecordedAudioPowerSampleDate = .distantPast
-        speculativeExecutedTranscript = nil
     }
 
     private func updateAudioPowerLevel(from audioBuffer: AVAudioPCMBuffer, captureSessionIdentifier: UUID) {

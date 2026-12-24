@@ -24,6 +24,7 @@ extension CompanionManager {
         diagramOverlayController.cancelLessonPlayback()
         mediaOverlayController.dismiss(cancelOwnedRun: false)
         activeManagedPower = nil
+        activePowerDependencies = []
         activeSkillRun = nil
         hasRecordedCurrentTurnSpeechUserContext = false
         cancelWatchSuggestionSpeech()
@@ -239,13 +240,19 @@ extension CompanionManager {
     func handleChitchatFastPath(
         transcript: String,
         screenSuggestionContext: PaceScreenSuggestionRequestContext? = nil,
-        purpose: PaceTextAnswerPurpose = .selectedPlanner
+        purpose: PaceTextAnswerPurpose = .selectedPlanner,
+        glimmerPreview: PaceGlimmerVoicePreview? = nil
     ) {
         handleTextOnlyPlannerFastPath(
-            transcript: transcript, screenSuggestionContext: screenSuggestionContext, purpose: purpose)
+            transcript: transcript, screenSuggestionContext: screenSuggestionContext, purpose: purpose,
+            glimmerPreview: glimmerPreview)
     }
 
     func prewarmTextOnlyPlannerInBackgroundIfNeeded() {
+        if usesGlimmerForEverydayAnswers {
+            PaceGlimmerRuntime.shared.preload()
+            return
+        }
         guard !activePlannerTierIsOffDevice,
             PaceBundledModelsSettings.isUsingMLXInProcessPlanner(),
             textOnlyPlannerWarmupTask == nil
@@ -671,7 +678,8 @@ extension CompanionManager {
     func handleTextOnlyPlannerFastPath(
         transcript: String,
         screenSuggestionContext: PaceScreenSuggestionRequestContext? = nil,
-        purpose: PaceTextAnswerPurpose = .selectedPlanner
+        purpose: PaceTextAnswerPurpose = .selectedPlanner,
+        glimmerPreview: PaceGlimmerVoicePreview? = nil
     ) {
         let turnLease = turnLeaseRegistry.currentLease
         currentTurnHUDState = .understanding("answering without screen")
@@ -680,13 +688,26 @@ extension CompanionManager {
         // Capture self weakly so this matches the weak capture in the nested
         // eager-filler task below and never extends the manager's lifetime.
         currentResponseTask = Task { [weak self] in
+            defer { glimmerPreview?.discard() }
             guard let self,
                 self.validateScreenSuggestionRequestForPlanner(screenSuggestionContext, turnLease: turnLease)
             else { return }
             // This route never sends desktop input, so the reply can stay interactive while it streams.
             presentVoiceConversationPreviewIfCurrentTurn(turnLease)
             voiceState = .processing
-            let usesOffDeviceTextPlanner = activePlannerTierIsOffDevice
+            let effectivePurpose: PaceTextAnswerPurpose =
+                activeConversationLanguageMode != .japanesePractice && screenSuggestionContext == nil
+                    && diagramOverlayController.document == nil
+                    && imageOverlayController.lastSuccessfulArtifact == nil
+                ? purpose : .selectedPlanner
+            let automaticLocalAnswer = effectivePurpose.routesToAutomaticGlimmer(
+                enabled: usesAutomaticGlimmer, transcript: transcript)
+            let answerTier: PacePlannerTier = automaticLocalAnswer ? .museGlimmer : activePlannerTier
+            let usesOffDeviceTextPlanner = !automaticLocalAnswer && activePlannerTierIsOffDevice
+            let selectedTextPlanner: any BuddyPlannerClient =
+                automaticLocalAnswer
+                ? PaceGlimmerPlanner(actions: false)
+                : (usesOffDeviceTextPlanner ? plannerClient : textOnlyPlannerClient)
             foregroundOffDeviceTurnInFlight = usesOffDeviceTextPlanner
             defer {
                 if turnLeaseRegistry.isCurrent(turnLease) { foregroundOffDeviceTurnInFlight = false }
@@ -694,17 +715,11 @@ extension CompanionManager {
             }
 
             do {
-                if !usesOffDeviceTextPlanner, let textOnlyPlannerWarmupTask {
+                if !automaticLocalAnswer, !usesOffDeviceTextPlanner, let textOnlyPlannerWarmupTask {
                     currentTurnHUDState = .understanding("finishing local model setup")
                     await textOnlyPlannerWarmupTask.value
                     guard !Task.isCancelled else { return }
                 }
-                let selectedTextPlanner = usesOffDeviceTextPlanner ? plannerClient : textOnlyPlannerClient
-                let effectivePurpose: PaceTextAnswerPurpose =
-                    activeConversationLanguageMode != .japanesePractice && screenSuggestionContext == nil
-                        && diagramOverlayController.document == nil
-                        && imageOverlayController.lastSuccessfulArtifact == nil
-                    ? purpose : .selectedPlanner
                 let historyForPlanner = conversationHistory.map { entry in
                     (userPlaceholder: entry.userTranscript, assistantResponse: entry.assistantResponse)
                 }
@@ -735,11 +750,12 @@ extension CompanionManager {
                     includeInteractiveDiagrams: false)
                 let plannerForTextOnlyTurn = BuddyPlannerClientFactory.makeTextAnswerPlanner(
                     purpose: effectivePurpose, selectedPlanner: selectedTextPlanner,
-                    tier: activePlannerTier, upstream: activePlannerTierCLIDirectUpstream,
+                    tier: answerTier, upstream: activePlannerTierCLIDirectUpstream,
                     hasAcceptedDirectSpawnConsent: PaceCloudBridgeConsent.hasAcceptedDirectSpawnConsent(),
                     canRunDirectSpawnTurn: PaceCloudBridgeConsent.canRunDirectSpawnTurn(now: Date()),
                     everydaySystemPrompt: everydaySystemPromptForTurn,
                     everydayQuestion: PaceEverydayQuestion(currentQuestion: transcript),
+                    glimmerPreview: glimmerPreview,
                     fastEverydayAnswersEnabled: fastEverydayAnswersEnabled,
                     answerConnection: screenSuggestionContext == nil ? .shared : nil)
                 plannerForTextOnlyTurn.resetForNewTurn()
@@ -832,7 +848,7 @@ extension CompanionManager {
                 }
                 let qualityVerdict: PaceResponseQualityVerdict =
                     activeConversationLanguageMode == .japanesePractice || usesOffDeviceTextPlanner
-                        || includesValidatedDiagram
+                        || automaticLocalAnswer || includesValidatedDiagram
                     ? .adequate
                     : await responseQualityChecker.check(query: transcript, response: spokenText)
                 var qualityReRouted = false
@@ -1133,34 +1149,6 @@ extension CompanionManager {
         }
     }
 
-    /// Speculative fast-action: called when a stable partial transcript
-    /// matches a deterministic fast-action command BEFORE PTT release.
-    /// This runs the same handleFastLocalActionPath as the normal path,
-    /// but earlier — saving ~200-500ms of perceived latency for common
-    /// commands like "open Music" or "volume up".
-    ///
-    /// Accuracy is preserved because:
-    /// 1. The fast-action parser only matches short, deterministic commands
-    /// 2. The stable partial must have 2+ words (via LocalAgreement stabilizer)
-    /// 3. When the final transcript arrives, if it matches the speculative
-    ///    partial, the normal submit path is skipped (no double-execution)
-    /// 4. If the final transcript differs, the normal path runs and the
-    ///    planner handles the full command (speculative action was a subset)
-    func handleSpeculativeFastAction(transcript: String) {
-        guard
-            let fastActionParseResult = PaceFastActionCommandParser.parse(
-                transcript: transcript, isFinalTranscript: false)
-        else {
-            print("⚡️ Speculative fast-action: no match for \"\(transcript)\" — falling back to normal path")
-            return
-        }
-        print("⚡️ Speculative fast-action: executing \"\(transcript)\" before PTT release")
-        handleFastLocalActionPath(
-            transcript: transcript,
-            fastActionParseResult: fastActionParseResult
-        )
-    }
-
     /// Fast path for deterministic local actions that do not need screen
     /// perception or planner reasoning. This keeps "open Raycast" /
     /// "volume down" in the sub-second local-control lane while preserving
@@ -1171,9 +1159,14 @@ extension CompanionManager {
         fastActionParseResult: PaceFastActionParseResult,
         shouldRecordConversationTurn: Bool = true,
         acceptedTurnIdentifier: String? = nil,
-        scrollTargetWindowNumber: Int? = nil
+        scrollTargetWindowNumber: Int? = nil,
+        learnedLaunch: PaceLaunchLearning.Match? = nil,
+        exactButton: PaceAXLabelPressResolver.ExactButton? = nil,
+        newsRequest: PaceNewsReader.Request? = nil
     ) {
         let turnLease = turnLeaseRegistry.currentLease
+        let timing = acceptedTurnIdentifier == nil ? nil : PaceLatencyBudget.shared.currentTurn
+        previousQuickScroll = nil
         let spokenText = fastActionParseResult.spokenText
         currentTurnHUDState = .acting(fastActionParseResult.executionPlan.approvalSummary)
         responseOverlayManager.showOverlayAndBeginStreaming()
@@ -1181,6 +1174,7 @@ extension CompanionManager {
         recordAssistantNarration(spokenText, origin: .progress, turnIdentifier: activeConversationUserEvent?.eventID)
 
         currentResponseTask = Task {
+            guard isActiveTurn(turnLease) else { return }
             let turnStartedAt = Date()
             voiceState = .responding
             let shouldSpeakInitialFastActionText =
@@ -1215,17 +1209,23 @@ extension CompanionManager {
                     fastActionParseResult.executionPlan,
                     preflightIssues: preflightIssues
                 ) {
+                    guard isActiveTurn(turnLease) else { return }
                     let mutationCountBeforeExecution = actionExecutor.mutationLog.count
                     let toolObservations: [PaceActionExecutionObservation]
-                    if let browserProcessIdentifier = fastActionParseResult.browserProcessIdentifier,
-                        NSWorkspace.shared.frontmostApplication?.processIdentifier != browserProcessIdentifier
+                    if let exactButton {
+                        timing?.mark(.toolExecStart)
+                        let observation = await actionExecutor.executeSingleAction(
+                            exactButton.action, screenCaptures: [], exactButton: exactButton)
+                        toolObservations = [observation].compactMap { $0 }
+                        timing?.mark(.toolExecComplete)
+                    } else if let target = fastActionParseResult.shortcutProcessIdentifier,
+                        let action = fastActionParseResult.executionPlan.flattenedActions.first
                     {
-                        toolObservations = [
-                            .init(
-                                toolName: "key", summary: "The browser lost focus before the shortcut.",
-                                userFacingSummary: "The active app changed. Switch back to the browser and try again.",
-                                terminalReason: .staleApplicationTarget)
-                        ]
+                        timing?.mark(.toolExecStart)
+                        let observation = await actionExecutor.executeSingleAction(
+                            action, screenCaptures: [], standaloneShortcutTarget: target)
+                        toolObservations = [observation].compactMap { $0 }
+                        timing?.mark(.toolExecComplete)
                     } else if fastActionParseResult.scrollsAtPointer,
                         scrollTargetWindowNumber == nil
                             || actionExecutor.frontmostWindowNumberUnderPointer() != scrollTargetWindowNumber
@@ -1236,10 +1236,22 @@ extension CompanionManager {
                                 userFacingSummary: "The window changed. Which pane should I scroll?")
                         ]
                     } else {
+                        timing?.mark(.toolExecStart)
                         toolObservations = await actionExecutor.executeActionPlan(
                             fastActionParseResult.executionPlan, screenCaptures: [])
+                        timing?.mark(.toolExecComplete)
                     }
                     guard isActiveTurn(turnLease) else { return }
+                    if let scrollTargetWindowNumber, toolObservations.first?.didSendScroll == true,
+                        case .scroll(let direction, _, _) = fastActionParseResult.executionPlan.flattenedActions.first
+                    {
+                        previousQuickScroll = PaceScrollContinuation(
+                            direction: direction, windowNumber: scrollTargetWindowNumber,
+                            threadID: activeConversationUserEvent?.threadRootID)
+                    }
+                    if let learnedLaunch {
+                        self.launchLearning.record(learnedLaunch, observations: toolObservations)
+                    }
                     confirmedSingleAction = PaceCompletedTurnCounter.isConfirmedSingleAction(
                         plan: fastActionParseResult.executionPlan, observations: toolObservations)
                     fastPathDispatchSummaryForDebug =
@@ -1270,7 +1282,32 @@ extension CompanionManager {
                         && toolObservations.filter { $0.toolName == "speak" && !$0.stopsActionPlan }.count
                             == spokenActionTexts.count
                         && !toolObservations.contains(where: \.stopsActionPlan)
-                    if explicitSpeechCompleted {
+                    if let newsRequest {
+                        if toolObservations.count == 1, toolObservations.first?.didOpenURL == true {
+                            currentTurnHUDState = .acting("Reading Hacker News…")
+                            let started = Date()
+                            let reading = try? await newsReader.read(newsRequest)
+                            guard isActiveTurn(turnLease) else { return }
+                            PaceAPIAuditLog.shared.record(
+                                subsystem: "browser", operation: "read_news", target: "Hacker News",
+                                durationMilliseconds: Int(-started.timeIntervalSinceNow * 1000),
+                                outcome: reading == nil ? "unavailable" : "read")
+                            if let reading {
+                                completedActionFeedback = reading.text
+                                previousNewsStory = .init(
+                                    id: reading.id, thread: activeConversationUserEvent?.threadRootID)
+                            } else {
+                                completedActionFeedback = "I couldn't read that Hacker News page. Please try again."
+                                currentTurnHUDState = .failed(completedActionFeedback)
+                            }
+                        } else {
+                            completedActionFeedback = "I couldn't open Hacker News."
+                            currentTurnHUDState = .failed(completedActionFeedback)
+                        }
+                        activeReplyOrigin = .newsReading
+                        responseOverlayManager.updateStreamingText(completedActionFeedback)
+                        await streamingSentenceTTSPipeline.flushFinal(finalSpokenText: completedActionFeedback)
+                    } else if explicitSpeechCompleted {
                         completedActionFeedback = spokenActionTexts.joined(separator: "\n")
                     } else if let userFeedbackText =
                         PaceActionExecutionObservation
@@ -1281,6 +1318,7 @@ extension CompanionManager {
                         await streamingSentenceTTSPipeline.flushFinal(finalSpokenText: userFeedbackText)
                     }
                 } else {
+                    if let learnedLaunch { self.launchLearning.record(learnedLaunch, observations: []) }
                     fastPathDispatchSummaryForDebug = "denied by user"
                     completedActionFeedback = "Stopped: approval was denied. The requested actions were not performed."
                     currentTurnHUDState = .failed("Approval denied")
@@ -1312,7 +1350,8 @@ extension CompanionManager {
                 recordConversationTurn(
                     userTranscript: transcript, assistantResponse: completedActionFeedback,
                     recordsAssistantEvent: !explicitSpeechCompleted,
-                    recordsAssistantDerivedMemory: !explicitSpeechCompleted)
+                    recordsAssistantDerivedMemory: !explicitSpeechCompleted && newsRequest == nil,
+                    assistantOrigin: newsRequest == nil ? .assistant : .newsReading)
             }
             responseOverlayManager.updateStreamingText(completedActionFeedback)
 
@@ -1323,9 +1362,11 @@ extension CompanionManager {
                 PaceToolCallDebugRecord(
                     transcript: transcript,
                     lane: .fastPath,
-                    routingDetail: "fast local parser matched (no screenshot, VLM, or planner)",
+                    routingDetail: learnedLaunch == nil
+                        ? "fast local parser matched (no screenshot, VLM, or planner)"
+                        : "learned local launch (no screenshot, VLM, or planner)",
                     rawPlannerOutput: "",
-                    spokenText: spokenText,
+                    spokenText: newsRequest == nil ? spokenText : completedActionFeedback,
                     parsedActionsSummary: Self.toolCallDebugSummary(
                         for: fastActionParseResult.executionPlan
                     ),
@@ -1341,6 +1382,9 @@ extension CompanionManager {
 
             responseOverlayManager.finishStreaming()
             voiceState = .idle
+            if let timing, timing === PaceLatencyBudget.shared.currentTurn {
+                PaceLatencyBudget.shared.finishTurn()
+            }
             if self.currentTurnHUDState.status == .acting {
                 self.currentTurnHUDState = .done("local action finished")
             }
@@ -1472,7 +1516,8 @@ extension CompanionManager {
         transcript: String, continuingAcceptedRequest: Bool = false, skillRun: ActiveSkillRun? = nil,
         screenSuggestionContext: PaceScreenSuggestionRequestContext? = nil,
         allowsPermissionPrompt: Bool = false, voiceThreadRootID: String? = nil,
-        catalogSelection: PaceChatPowerCatalog.Selection? = nil
+        catalogSelection: PaceChatPowerCatalog.Selection? = nil,
+        glimmerPreview: PaceGlimmerVoicePreview? = nil
     ) {
         let capturedScreenSuggestionContext = continuingAcceptedRequest ? nil : screenSuggestionContext
         cancelActiveTurnTasks(preservingConversationRequest: continuingAcceptedRequest)
@@ -1493,12 +1538,14 @@ extension CompanionManager {
                 transcript: transcript,
                 turnLease: turnLease,
                 screenSuggestionContext: screenSuggestionContextForRequest,
-                allowsPermissionPrompt: allowsPermissionPrompt, catalogSelection: catalogSelection
+                allowsPermissionPrompt: allowsPermissionPrompt, catalogSelection: catalogSelection,
+                glimmerPreview: glimmerPreview
             )
         }
     }
 
     func cancelConversationCapture() {
+        cancelCaptureTiming()
         clearDeferredKeyboardPress()
         shortcutPressOwnsCapture = false
         pendingKeyboardShortcutStartTask?.cancel()
@@ -1517,6 +1564,7 @@ extension CompanionManager {
     /// completed system action is never rolled back; cancellation only prevents
     /// the remaining planner, speech, and follow-up steps from continuing.
     func cancelCurrentTurnFromPanel() {
+        previousQuickScroll = nil
         pendingPowerDescription = nil
         pendingSpokenPowerClarification = nil
         cancelConversationCapture()
@@ -1612,10 +1660,26 @@ extension CompanionManager {
         transcript: String,
         turnLease: PaceTurnLease,
         screenSuggestionContext: PaceScreenSuggestionRequestContext? = nil,
-        allowsPermissionPrompt: Bool = false, catalogSelection: PaceChatPowerCatalog.Selection? = nil
+        allowsPermissionPrompt: Bool = false, catalogSelection: PaceChatPowerCatalog.Selection? = nil,
+        glimmerPreview: PaceGlimmerVoicePreview? = nil
     ) async {
+        var transferredToTextPlanner = false
+        defer { if !transferredToTextPlanner { glimmerPreview?.discard() } }
         guard validateScreenSuggestionRequestForPlanner(screenSuggestionContext, turnLease: turnLease) else { return }
-        if catalogSelection == nil, await handleSpokenPowerRecoveryIfNeeded(transcript) { return }
+        guard isActiveTurn(turnLease) else { return }
+        let previousStory = previousNewsStory
+        previousNewsStory = nil
+        let previousScroll = previousQuickScroll
+        previousQuickScroll = nil
+        let allowsQuickCommands =
+            activeConversationLanguageMode == .standard && screenSuggestionContext == nil
+            && activeSkillRun == nil && catalogSelection == nil
+        // Named Power previews have their own resolver. Never offer a pending Power run for a preview.
+        let previewWords = transcript.split(whereSeparator: \.isWhitespace).prefix(2).map { $0.lowercased() }
+        let previewsPower = allowsQuickCommands && previewWords == ["preview", "power"]
+        if allowsQuickCommands, !previewsPower, showQuickCommandHelp(transcript) { return }
+        if !previewsPower, catalogSelection == nil, await handleSpokenPowerRecoveryIfNeeded(transcript) { return }
+        guard isActiveTurn(turnLease) else { return }
         let acceptedTurnIdentifier = activeConversationUserEvent?.eventID
         actionExecutor.beginUserTurn()
         ttsClient.stopPlayback()
@@ -1635,12 +1699,22 @@ extension CompanionManager {
             await handlePowerCommand(command, transcript: transcript, catalogSelection: catalogSelection)
             return
         }
+        if previewsPower { pendingPowerDescription = nil }
         if handlePendingPowerDescription(transcript) { return }
+        if let command = PacePowerComposition.Command(transcript) {
+            await handleComposition(command, transcript: transcript)
+            return
+        }
         if imageOverlayController.state != .idle, PaceImageGenerationRequest.requestsDismissal(transcript) {
             imageOverlayController.dismiss()
             recordConversationTurn(userTranscript: transcript, assistantResponse: "Image closed.")
             currentTurnHUDState = .done("image closed")
             voiceState = .idle
+            return
+        }
+        if previewsPower {
+            // Builds without composition support must also keep preview requests out of the action planner.
+            _ = showQuickCommandHelp(transcript)
             return
         }
         if diagramOverlayController.document != nil, PaceDiagramDocument.requestsDismissal(transcript) {
@@ -1928,6 +2002,31 @@ extension CompanionManager {
             return
         }
 
+        guard isActiveTurn(turnLease) else { return }
+        if allowsQuickCommands, activePacePadTurnIdentifier == nil {
+            let command = PaceFastActionCommandParser.quickCommandText(transcript)
+            if let request = PaceNewsReader.parse(
+                command, previous: previousStory, thread: activeConversationUserEvent?.threadRootID)
+            {
+                handleFastLocalActionPath(
+                    transcript: transcript,
+                    fastActionParseResult: .init(
+                        spokenText: "", executionPlan: .serial(actions: [.openURL(request.destination)])),
+                    acceptedTurnIdentifier: acceptedTurnIdentifier, newsRequest: request)
+                return
+            }
+            if previousStory != nil && PaceNewsReader.requestsComments(command) {
+                handleImmediateLocalModeResponse(
+                    transcript: transcript, spokenText: "Which Hacker News story number should I read?")
+                return
+            }
+        }
+        if allowsQuickCommands,
+            handleQuickCommand(transcript, previousScroll: previousScroll, turnID: acceptedTurnIdentifier)
+        {
+            return
+        }
+
         // Visual find: "find <text> on screen" / "show me where <text> is".
         // Deterministic OCR-grounded text search — screenshot → Vision OCR
         // → draw red rectangles at the matches. NO planner, NO coordinate
@@ -2029,6 +2128,47 @@ extension CompanionManager {
             print("❔ Intent clarification: \(clarification.question)")
             handleClarificationTurn(transcript: transcript, clarification: clarification)
             return
+        }
+        if !requestsInteractiveDiagram && !requestsGeneratedImage, screenSuggestionContext == nil,
+            catalogSelection == nil, intentPrediction.route != .research, intentPrediction.route != .phoneLargeModel,
+            acceptedTurnIdentifier != nil, actionExecutor.actionsAreEnabled,
+            let match = self.launchLearning.route(transcript)
+        {
+            handleFastLocalActionPath(
+                transcript: transcript, fastActionParseResult: match.command,
+                acceptedTurnIdentifier: acceptedTurnIdentifier, learnedLaunch: match)
+            return
+        }
+        if !requestsInteractiveDiagram && !requestsGeneratedImage, screenSuggestionContext == nil,
+            catalogSelection == nil, intentPrediction.route != .research, intentPrediction.route != .phoneLargeModel,
+            acceptedTurnIdentifier != nil, actionExecutor.actionsAreEnabled, useLocalVLMForScreenContext,
+            let label = PaceAXLabelPressResolver.requestedButton(transcript)
+        {
+            let activity = PaceScreenReadActivity.shared.beginReading()
+            let lookup = PaceAXLabelPressResolver.exactButton(label)
+            PaceScreenReadActivity.shared.endReading(activity)
+            switch lookup {
+            case .matched(let button):
+                handleFastLocalActionPath(
+                    transcript: transcript, fastActionParseResult: button.command,
+                    acceptedTurnIdentifier: acceptedTurnIdentifier, exactButton: button)
+                return
+            case .incomplete:
+                handleClarificationTurn(
+                    transcript: transcript,
+                    clarification: .init(
+                        question: "I couldn’t check the whole window. Bring the button into view or click it manually.",
+                        options: []))
+                return
+            case .unsafe:
+                handleClarificationTurn(
+                    transcript: transcript,
+                    clarification: .init(
+                        question: "I couldn’t identify one available button. Which control do you mean?", options: []))
+                return
+            case .unavailable:
+                break
+            }
         }
         // Resolve exact navigation before a low-confidence prediction can announce cloud escalation.
         if !requestsInteractiveDiagram && !requestsGeneratedImage, screenSuggestionContext == nil,
@@ -2300,9 +2440,10 @@ extension CompanionManager {
             print(
                 "🎯 Intent: chitchat (confidence \(String(format: "%.2f", mutableIntentPrediction.confidence)), complexity \(mutableIntentPrediction.complexity.rawValue)) — fast-path"
             )
+            transferredToTextPlanner = classifiedTextAnswerPurpose == .boundedEverydayAnswer
             handleChitchatFastPath(
                 transcript: transcript, screenSuggestionContext: screenSuggestionContext,
-                purpose: classifiedTextAnswerPurpose)
+                purpose: classifiedTextAnswerPurpose, glimmerPreview: glimmerPreview)
             return
         }
         if initialInspectionPlan == nil && !requestsInteractiveDiagram && !requestsGeneratedImage
@@ -2311,11 +2452,13 @@ extension CompanionManager {
             print(
                 "🎯 Intent: pureKnowledge (confidence \(String(format: "%.2f", mutableIntentPrediction.confidence)), complexity \(mutableIntentPrediction.complexity.rawValue)) — text-only planner"
             )
+            transferredToTextPlanner = classifiedTextAnswerPurpose == .boundedEverydayAnswer
             handleTextOnlyPlannerFastPath(
                 transcript: transcript, screenSuggestionContext: screenSuggestionContext,
-                purpose: classifiedTextAnswerPurpose)
+                purpose: classifiedTextAnswerPurpose, glimmerPreview: glimmerPreview)
             return
         }
+        glimmerPreview?.discard()
         // Fast local-action path is skipped for research turns —
         // research wants the heavyweight planner, not a deterministic
         // "open Music" shortcut.
@@ -3294,6 +3437,14 @@ extension CompanionManager {
                         )
                     }
 
+                    if isFirstStep, !isResearchTurn, screenSuggestionContext == nil, catalogSelection == nil,
+                        !userDeniedActionApproval, actionExecutor.actionsAreEnabled, isActiveTurn(turnLease),
+                        acceptedTurnIdentifier != nil
+                    {
+                        self.launchLearning.observe(
+                            transcript, plannerMilliseconds: plannerSectionElapsedMs,
+                            plan: actionParseResult.executionPlan, observations: toolObservations)
+                    }
                     // Settings → Debug capture: record this planner step's
                     // raw output, parsed tool calls, and dispatch outcome.
                     // Pure observability sink — never affects the loop.

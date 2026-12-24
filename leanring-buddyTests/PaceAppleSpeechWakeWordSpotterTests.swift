@@ -15,11 +15,19 @@
 import AVFoundation
 import Combine
 import Foundation
+import Speech
 import Testing
 @testable import Pace
 
 @MainActor
 struct PaceAppleSpeechWakeWordSpotterTests {
+
+    @Test func wakeControlRequiresAppleSpeechEvenWithLocalDictation() {
+        #expect(CompanionManager.needsWakeSpeechPermission(status: .notDetermined))
+        #expect(CompanionManager.needsWakeSpeechPermission(status: .restricted))
+        #expect(CompanionManager.needsWakeSpeechPermission(status: .denied))
+        #expect(!CompanionManager.needsWakeSpeechPermission(status: .authorized))
+    }
 
     @Test
     func existingWakeTapPublishesRawRMSWithoutStartingAnEngine() throws {

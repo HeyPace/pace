@@ -9,7 +9,7 @@
 //
 //  Streaming strategy: push-to-talk utterances are short (seconds, not
 //  minutes), so the session accumulates 16 kHz mono samples and
-//  re-transcribes the WHOLE buffer on a ~1.2s cadence for live partials,
+//  decodes an early draft and scales back updates for longer captures,
 //  then runs one final pass when the user releases the key. Simpler and
 //  more robust than incremental windowing at these lengths; revisit if
 //  PTT ever allows >60s holds.
@@ -81,7 +81,7 @@ final class WhisperKitTranscriptionProvider: BuddyTranscriptionProvider {
             pipeline: pipeline,
             languageMode: languageMode,
             contextualPromptTokens: Self.contextualPromptTokens(
-                contextualPhrases,
+                contextualPhrases, compact: languageMode == .english,
                 encode: pipeline.tokenizer.map { tokenizer in { tokenizer.encode(text: $0) } },
                 specialTokenBegin: pipeline.tokenizer?.specialTokens.specialTokenBegin ?? 0),
             onTranscriptUpdate: onTranscriptUpdate,
@@ -91,10 +91,10 @@ final class WhisperKitTranscriptionProvider: BuddyTranscriptionProvider {
     }
 
     nonisolated static func contextualPromptTokens(
-        _ phrases: [String], encode: ((String) -> [Int])?, specialTokenBegin: Int
+        _ phrases: [String], compact: Bool = false, encode: ((String) -> [Int])?, specialTokenBegin: Int
     ) -> [Int] {
         guard let encode else { return [] }
-        let vocabulary = phrases.prefix(80).map { String($0.prefix(80)) }.joined(separator: ", ")
+        let vocabulary = phrases.prefix(80).map { String($0.prefix(80)) }.joined(separator: compact ? " " : ", ")
         guard !vocabulary.isEmpty else { return [] }
         return Array(
             encode(" " + vocabulary).filter { $0 >= 0 && $0 < specialTokenBegin }.prefix(
@@ -137,12 +137,17 @@ final class WhisperKitTranscriptionProvider: BuddyTranscriptionProvider {
             speechAudio = amplifiedAudio
         }
         try Task.checkCancellation()
-        let transcript = try await decode(speechAudio, options)
+        // The default one-second end exclusion would skip the entire short command.
+        // Only reduce it after the same speech checks used for longer commands.
+        var captureOptions = options
+        if options.language == "en", speechAudio.count <= 80_000 { captureOptions.withoutTimestamps = true }
+        if (5_120...16_000).contains(speechAudio.count) { captureOptions.windowClipTime = 0.25 }
+        let transcript = try await decode(speechAudio, captureOptions)
         guard transcript.isEmpty, options.promptTokens?.isEmpty == false else { return transcript }
         try Task.checkCancellation()
         // Keep Whisper's own no-speech threshold. Retry only without the
         // optional vocabulary that can bias a weak first decode.
-        var unbiasedOptions = options
+        var unbiasedOptions = captureOptions
         unbiasedOptions.promptTokens = nil
         return try await decode(speechAudio, unbiasedOptions)
     }
@@ -231,13 +236,74 @@ private final class WhisperKitRuntimeCache: @unchecked Sendable {
     }
 }
 
-private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSession {
+protocol PaceDisplayDraftSession: AnyObject {
+    func setDisplayDraftHandler(_ handler: @escaping (String) -> Void)
+}
+
+nonisolated struct PaceDraftSchedule {
+    enum Delivery { case firstWord, display, regular }
+
+    // 16 kHz mono. Extra decodes are display-only, never speculation or timeout input.
+    static let firstWordSamples = 3_840
+    private var nextSample: Int
+    private var nextRecoverySample: Int?
+    private(set) var awaitsFirstWord: Bool
+    private var nextIntermediateSample: Int?
+
+    init(earlyEnglishPreview: Bool = false) {
+        awaitsFirstWord = earlyEnglishPreview
+        nextIntermediateSample = earlyEnglishPreview ? 15_360 : nil
+        nextSample = earlyEnglishPreview ? Self.firstWordSamples : 10_240
+    }
+    private var nextRegularSample = 19_200
+
+    mutating func receivedFirstWord() {
+        awaitsFirstWord = false
+        nextRecoverySample = nil
+        nextSample = max(nextSample, 10_240)
+    }
+
+    // Recover between existing deadlines only. Never advance a regular hypothesis.
+    mutating func delivery(sampleCount: Int) -> Delivery? {
+        if let intermediate = nextIntermediateSample, sampleCount >= intermediate {
+            // Skip missed slots without shifting later previews or bursting after a stall.
+            var following = intermediate + 10_240
+            while following <= sampleCount, following <= 35_840 { following += 10_240 }
+            nextIntermediateSample = following <= 35_840 ? following : nil
+            if sampleCount - intermediate < 10_240, !awaitsFirstWord, nextSample - sampleCount >= 2_048 {
+                return .display
+            }
+        }
+        if awaitsFirstWord, sampleCount >= 5_120, sampleCount < 48_000 {
+            if sampleCount >= nextSample {
+                nextRecoverySample = sampleCount + 2_048
+            } else if let recovery = nextRecoverySample, sampleCount >= recovery, nextSample - sampleCount >= 1_536 {
+                nextRecoverySample = sampleCount + 2_048
+                return .display
+            }
+        }
+        guard sampleCount >= nextSample else { return nil }
+        if sampleCount < 5_120 {
+            nextSample = 5_120
+            return .firstWord
+        }
+        if sampleCount < 10_240 {
+            nextSample = 10_240
+            return .display
+        }
+        nextSample = sampleCount + (sampleCount < 80_000 ? 10_240 : 19_200)
+        guard sampleCount >= nextRegularSample else { return .display }
+        nextRegularSample = sampleCount + 19_200
+        return .regular
+    }
+}
+
+private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSession, PaceDisplayDraftSession {
     /// Leave time for a second decode when the first returns no words.
     /// CompanionManager's independent 12-second watchdog still bounds waiting.
     let finalTranscriptFallbackDelaySeconds: TimeInterval = 8
 
     private static let targetSampleRate = 16_000.0
-    private static let partialCadenceSeconds = 1.2
 
     private let pipeline: WhisperKit
     private let decodingOptions: DecodingOptions
@@ -253,7 +319,12 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
     private var partialTask: Task<Void, Never>?
     private var finalTask: Task<Void, Never>?
     private var isTranscribing = false
-    private var lastPartialAt = Date.distantPast
+    private var schedule: PaceDraftSchedule
+    private var displayDraftHandler: ((String) -> Void)?
+
+    func setDisplayDraftHandler(_ handler: @escaping (String) -> Void) {
+        sampleLock.withLock { displayDraftHandler = handler }
+    }
 
     init(
         pipeline: WhisperKit,
@@ -264,6 +335,7 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
         onError: @escaping (Error) -> Void
     ) {
         self.pipeline = pipeline
+        self.schedule = PaceDraftSchedule(earlyEnglishPreview: languageMode == .english)
         self.decodingOptions = WhisperKitTranscriptionProvider.decodingOptions(
             languageMode: languageMode,
             contextualPromptTokens: contextualPromptTokens)
@@ -291,9 +363,10 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
             return
         }
         samples.append(contentsOf: incoming)
+        if !isTranscribing, let delivery = schedule.delivery(sampleCount: samples.count) {
+            schedulePartialLocked(delivery)
+        }
         sampleLock.unlock()
-
-        schedulePartialIfDue()
     }
 
     func requestFinalTranscript() {
@@ -304,10 +377,8 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
         }
         finalRequested = true
         let snapshot = samples
-        sampleLock.unlock()
-        partialTask?.cancel()
-
-        finalTask = Task { [weak self] in
+        let preview = partialTask
+        finalTask = Task(priority: .userInitiated) { [weak self] in
             guard let self else { return }
             do {
                 let text = try await self.transcribeFinalCapture(snapshot)
@@ -317,40 +388,73 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
                 if !Task.isCancelled { self.onError(error) }
             }
         }
+        sampleLock.unlock()
+        preview?.cancel()
     }
 
     func cancel() {
         sampleLock.lock()
         finalRequested = true
         samples.removeAll()
+        let preview = partialTask
+        let final = finalTask
         sampleLock.unlock()
-        partialTask?.cancel()
-        finalTask?.cancel()
+        preview?.cancel()
+        final?.cancel()
     }
 
-    private func schedulePartialIfDue() {
-        guard Date().timeIntervalSince(lastPartialAt) >= Self.partialCadenceSeconds,
-            !isTranscribing
-        else { return }
-        lastPartialAt = Date()
-        isTranscribing = true
-
-        sampleLock.lock()
+    private func schedulePartialLocked(_ delivery: PaceDraftSchedule.Delivery) {
         let snapshot = samples
-        let cancelled = finalRequested
-        sampleLock.unlock()
-        guard !cancelled, !snapshot.isEmpty else {
-            isTranscribing = false
-            return
-        }
-
+        let publish = delivery == .regular ? onTranscriptUpdate : displayDraftHandler
+        guard let publish else { return }
+        let waitingForFirstWord = schedule.awaitsFirstWord
+        isTranscribing = true
         partialTask = Task { [weak self] in
             guard let self else { return }
-            defer { self.isTranscribing = false }
+            defer { self.sampleLock.withLock { self.isTranscribing = false } }
             do {
-                let text = try await self.transcribe(snapshot)
-                if !Task.isCancelled, !text.isEmpty {
-                    self.onTranscriptUpdate(text)
+                var options = self.decodingOptions
+                var audio = snapshot
+                if delivery == .firstWord {
+                    // Skip temperature retries on the first fixed window. If empty,
+                    // the next preview uses normal vocabulary from 320 ms onward.
+                    audio = Array(snapshot.prefix(PaceDraftSchedule.firstWordSamples))
+                    options.promptTokens = nil
+                    options.withoutTimestamps = true
+                    options.temperatureFallbackCount = 0
+                    options.windowClipTime = 0.1
+                    options.sampleLength = 3
+                } else if delivery == .display {
+                    // WhisperKit otherwise skips subsecond windows. Keep final decoding independent.
+                    if snapshot.count <= 16_000 { options.windowClipTime = 0.25 }
+                    options.promptTokens = options.promptTokens.map { Array($0.prefix(32)) }
+                    if options.language == "en" {
+                        options.temperatureFallbackCount = 0
+                        options.withoutTimestamps = true
+                    }
+                }
+                if waitingForFirstWord {
+                    guard let onset = try PaceSileroSpeechDetector.speechStart(in: audio) else { return }
+                    let requiredSamples = delivery == .firstWord ? 2_880 : 4_480
+                    guard audio.count - onset >= requiredSamples else { return }
+                } else {
+                    guard try PaceSileroSpeechDetector.containsSpeech(in: audio) else { return }
+                }
+                let text = try await Self.decode(audio, pipeline: self.pipeline, options: options)
+                guard !Task.isCancelled, !text.isEmpty, self.sampleLock.withLock({ !self.finalRequested }) else {
+                    return
+                }
+                // Short previews can predict words beyond the audio.
+                if delivery != .regular, snapshot.count < 10_240 {
+                    if let firstWord = text.split(whereSeparator: { $0.isWhitespace }).first,
+                        firstWord.contains(where: { $0.isLetter || $0.isNumber })
+                    {
+                        self.sampleLock.withLock { self.schedule.receivedFirstWord() }
+                        publish(String(firstWord))
+                    }
+                } else {
+                    if waitingForFirstWord { self.sampleLock.withLock { self.schedule.receivedFirstWord() } }
+                    publish(text)
                 }
             } catch {
                 // Partial failures are non-fatal — the final pass decides.
@@ -379,10 +483,6 @@ private final class WhisperKitStreamingSession: BuddyStreamingTranscriptionSessi
                 outcome: transcript.isEmpty ? "empty" : "recognized")
         }
         return transcript
-    }
-
-    private func transcribe(_ audio: [Float]) async throws -> String {
-        try await Self.transcribe(audio, pipeline: pipeline, decodingOptions: decodingOptions)
     }
 
     static func transcribe(

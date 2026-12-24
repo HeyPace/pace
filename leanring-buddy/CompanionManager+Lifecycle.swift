@@ -478,6 +478,7 @@ extension CompanionManager {
         // with a clear message instead of hanging the audio engine.
         buddyDictationManager.transcriptionProvider.warmUpModelInBackground { [weak self] in
             self?.isTranscriptionModelReady = true
+            if let self { _ = self.visionOCRClient.warmModelIfEnabled(self.useLocalVLMForScreenContext) }
             print("✅ Transcription model is ready for PTT")
         }
 
@@ -940,17 +941,12 @@ extension CompanionManager {
 
         hasScreenRecordingPermission = permissionService.isGranted(.screenRecording)
         hasMicrophonePermission = permissionService.isGranted(.microphone)
-        // SFSpeechRecognizer.authorizationStatus() is a TCC-gated call; even
-        // reading it crashes any process without NSSpeechRecognitionUsage-
-        // Description in Info.plist. Skip it entirely when the active
-        // transcription provider does not use Speech (WhisperKit), so the
-        // call site cannot regress past whichever usage-description is in
-        // the bundle today.
-        if buddyDictationManager.transcriptionProvider.requiresSpeechRecognitionPermission {
-            hasSpeechRecognitionPermission = SFSpeechRecognizer.authorizationStatus() == .authorized
-        } else {
-            hasSpeechRecognitionPermission = true
-        }
+        let previouslyHadWakeSpeech = hasWakeSpeechPermission
+        hasWakeSpeechPermission =
+            Bundle.main.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") != nil
+            && !Self.needsWakeSpeechPermission()
+        hasSpeechRecognitionPermission =
+            !buddyDictationManager.transcriptionProvider.requiresSpeechRecognitionPermission || hasWakeSpeechPermission
 
         let calendarAuthorizationStatus = EKEventStore.authorizationStatus(for: .event)
         let reminderAuthorizationStatus = EKEventStore.authorizationStatus(for: .reminder)
@@ -971,6 +967,17 @@ extension CompanionManager {
             print(
                 "🔑 Permissions — accessibility: \(hasAccessibilityPermission), screen: \(hasScreenRecordingPermission), mic: \(hasMicrophonePermission), speech: \(hasSpeechRecognitionPermission), screenContent: \(hasScreenContentPermission)"
             )
+        }
+
+        if isAlwaysListeningEnabled,
+            previouslyHadMicrophone != hasMicrophonePermission
+                || previouslyHadWakeSpeech != hasWakeSpeechPermission
+        {
+            if hasMicrophonePermission && hasWakeSpeechPermission {
+                wakeWordSpotter.start()
+            } else {
+                wakeWordSpotter.stop()
+            }
         }
 
         // Track individual permission grants as they happen

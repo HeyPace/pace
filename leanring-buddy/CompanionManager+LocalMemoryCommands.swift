@@ -101,8 +101,10 @@ extension CompanionManager {
         let spokenText: String
         switch command {
         case .start:
-            setAlwaysListeningEnabled(true)
-            spokenText = "always listening is on."
+            spokenText =
+                setAlwaysListeningEnabled(true)
+                ? "always listening is on."
+                : "Allow microphone and speech recognition access, then try again."
         case .stop:
             setAlwaysListeningEnabled(false)
             spokenText = "always listening is off."
@@ -381,7 +383,24 @@ extension CompanionManager {
                     }
                 }
                 do {
-                    let outcome = try await PaceJavaScriptPowerRuntime.compile(program, context: context)
+                    let outcome: PaceProgramCompilationOutcome
+                    if program.components != nil {
+                        let catalog = PaceAutomationCatalog(
+                            typedDefinitions: typedDefinitions, recordedFlows: [], skills: [], shortcutNames: [],
+                            programs: programs)
+                        let resolver = PacePowerComposition(
+                            store: managedPowerStore, catalog: catalog, typed: typedDefinitions)
+                        guard let root = activeManagedPower, try resolver.readProgram(root) == program else {
+                            throw PaceManagedPowerError.changed
+                        }
+                        let result = try await resolver.prepare(
+                            root, context: context, validateMedia: { try self.validateJavaScriptPowerMedia($0) })
+                        guard isActiveTurn(turnLease) else { return }
+                        activePowerDependencies = result.dependencies
+                        outcome = .executionPlan(result.plan)
+                    } else {
+                        outcome = try await PaceJavaScriptPowerRuntime.compile(program, context: context)
+                    }
                     guard isActiveTurn(turnLease) else { return }
                     switch outcome {
                     case .executionPlan(let executionPlan):
@@ -555,9 +574,10 @@ extension CompanionManager {
             responseOverlayManager.hideOverlay()
         }
         currentResponseTask = Task {
+            guard !Task.isCancelled else { return }
             voiceState = .responding
             await streamingSentenceTTSPipeline.flushFinal(finalSpokenText: spokenSummary ?? spokenText)
-            while ttsClient.isPlaying {
+            while !Task.isCancelled && ttsClient.isPlaying {
                 try? await Task.sleep(nanoseconds: 80_000_000)
             }
             guard !Task.isCancelled else { return }

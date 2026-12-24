@@ -61,6 +61,7 @@ extension CompanionManager {
         case is HybridPlannerClient: return .hybrid
         case let client as DirectAPIPlannerClient: return client.usesLoopbackEndpoint ? .loopbackEndpoint : .offDevice
         case is CloudBridgePlannerClient, is PaceLocalCLIPlannerClient: return .offDevice
+        case is PaceGlimmerPlanner: return .onDevice
         case is LocalPlannerClient, is PaceMLXPlannerClient, is AppleFoundationModelsPlannerClient: return .onDevice
         default: return .unknown
         }
@@ -68,14 +69,38 @@ extension CompanionManager {
 
     // MARK: - Planner tier picker state
 
+    var usesAutomaticGlimmer: Bool {
+        automaticGlimmerEnabled && activePlannerTier == .cliDirect && activePlannerTierCLIDirectUpstream == .codex
+    }
+
+    var usesGlimmerForEverydayAnswers: Bool { activePlannerTier == .museGlimmer || usesAutomaticGlimmer }
+
+    func selectAutomaticGlimmer() {
+        guard activePlannerTierCLIDirectUpstream == .codex, PaceGlimmerRuntime.setupIssue == nil,
+            selectPlannerTierWithConsent(.cliDirect)
+        else { return }
+        automaticGlimmerEnabled = true
+        PaceGlimmerRuntime.shared.preload()
+    }
+
     func setActivePlannerTier(_ newTier: PacePlannerTier) {
+        if usesAutomaticGlimmer && newTier != .museGlimmer { PaceGlimmerRuntime.shared.stop() }
+        automaticGlimmerEnabled = false
         if newTier != activePlannerTier {
             invalidateFastAnswerCredentialPrewarm()
             diagramOverlayController.dismiss()
             imageOverlayController.dismiss()
         }
+        let previousTier = activePlannerTier
         activePlannerTier = newTier
         PacePlannerTierStore.saveTier(newTier)
+        if newTier == .museGlimmer { PaceGlimmerRuntime.shared.preload() }
+        if previousTier != newTier && (previousTier == .museGlimmer || newTier == .museGlimmer) {
+            textOnlyPlannerWarmupTask?.cancel()
+            textOnlyPlannerWarmupTask = nil
+            if previousTier == .museGlimmer { PaceGlimmerRuntime.shared.stop() }
+            textOnlyPlannerClient = BuddyPlannerClientFactory.makeFastTextOnlyPlannerOrFallback()
+        }
         // Rebuild planner so the next turn uses the freshly-picked tier
         // without requiring an app restart.
         screenSuggestionCoordinator.invalidate(clearAnchor: true)
@@ -98,7 +123,7 @@ extension CompanionManager {
             .presentPlannerConsentAlert
     ) -> Bool {
         switch newPlannerTier {
-        case .local, .appleFoundationModels:
+        case .local, .museGlimmer, .appleFoundationModels:
             setActivePlannerTier(newPlannerTier)
             return true
         case .cliBridge:
@@ -131,6 +156,8 @@ extension CompanionManager {
     /// app restart.
     func setCLIDirectUpstream(_ newUpstream: PaceLocalCLIUpstream) {
         if newUpstream != activePlannerTierCLIDirectUpstream {
+            if usesAutomaticGlimmer { PaceGlimmerRuntime.shared.stop() }
+            automaticGlimmerEnabled = false
             invalidateFastAnswerCredentialPrewarm()
             diagramOverlayController.dismiss()
             imageOverlayController.dismiss()
@@ -190,7 +217,7 @@ extension CompanionManager {
     /// so the UI flag stays honest.
     var activePlannerTierIsOffDevice: Bool {
         switch activePlannerTier {
-        case .local, .appleFoundationModels:
+        case .local, .museGlimmer, .appleFoundationModels:
             return false
         case .cliBridge:
             let bridgeConfiguration = PaceCloudBridgeConsent.loadConfiguration()

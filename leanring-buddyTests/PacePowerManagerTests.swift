@@ -129,6 +129,40 @@ struct PacePowerManagerTests {
         _ = manager.turnLeaseRegistry.beginTurn()
     }
 
+    @Test func chatLinksPreviewsAndRunsOnlyEnabledPowers() async throws {
+        let (root, manager, persister, speech) = try fixture()
+        defer {
+            manager.cancelActiveTurnTasks()
+            try? FileManager.default.removeItem(at: root)
+        }
+        let store = manager.managedPowerStore
+        for name in ["Alpha", "Beta"] {
+            let program = PaceProgramDefinition(
+                schemaVersion: 2, identifier: name.lowercased(), name: name, description: "Test speech",
+                category: "custom", invocationPhrases: [], requiredPreferences: [],
+                nodes: [.javascript(source: "pace.speak('\(name)');")])
+            _ = try store.commit(.program(program), catalog: await manager.discoverAutomationCatalog().catalog)
+        }
+        func send(_ text: String) async {
+            begin(text, manager: manager)
+            await manager.sendTranscriptToPlannerWithScreenshotAsync(
+                transcript: text, turnLease: manager.turnLeaseRegistry.currentLease)
+            await manager.currentResponseTask?.value
+        }
+        await send("compose power Pair from Alpha then Beta")
+        await send("preview power Pair")
+        #expect(persister.events.values.contains { $0.text.contains("Preview of Pair") })
+        #expect(!speech.spokenTexts.contains("Alpha"))
+        await send("run power Pair")
+        #expect(speech.spokenTexts.filter { ["Alpha", "Beta"].contains($0) } == ["Alpha", "Beta"])
+        let power = try store.resolve("Beta", catalog: await manager.discoverAutomationCatalog().catalog)
+        try store.setEnabled(false, power: power)
+        #expect(!manager.managedPowerExecutionIsAuthorized)
+        await send("run power Pair")
+        #expect(speech.spokenTexts.filter { ["Alpha", "Beta"].contains($0) } == ["Alpha", "Beta"])
+        #expect(persister.events.values.contains { $0.text.contains("Beta is disabled") })
+    }
+
     @Test func createdPowerRunsThroughExistingPipelineAndLogsSpeechExactlyOnce() async throws {
         let (root, manager, persister, speech) = try fixture()
         defer {

@@ -33,6 +33,16 @@ struct PaceTranscriptionContextualPhraseBuilderTests {
         #expect(phrases == ["Raycast", "Pace"])
     }
 
+    @Test func compactEnglishPromptKeepsSavedNamesAndActiveAppWithoutToolAliases() {
+        let names = (1...24).map { "My Workflow \($0)" }
+        let phrases = PaceTranscriptionContextualPhraseBuilder.phrasesForCurrentTurn(
+            frontmostApplicationName: "Cursor", additionalTerms: names, compactEnglishPrompt: true)
+        #expect(Array(phrases.prefix(names.count + 1)) == ["Pace"] + names)
+        #expect(phrases.contains("Cursor") && phrases.contains("Hacker News"))
+        #expect(phrases.contains("GitHub pull requests"))
+        #expect(!phrases.contains("open_app"))
+    }
+
     @Test func capsPhraseCount() async throws {
         let additionalTerms = (0..<200).map { "term-\($0)" }
         let phrases = PaceTranscriptionContextualPhraseBuilder.phrasesForCurrentTurn(
@@ -47,6 +57,7 @@ struct PaceTranscriptionContextualPhraseBuilderTests {
             frontmostApplicationName: "Cursor", additionalTerms: ["Bouncing Ball", "Bounce Coach"])
         #expect(phrases.contains("Bouncing Ball"))
         #expect(phrases.contains("Bounce Coach"))
+        #expect(Array(phrases.prefix(5)) == ["Pace", "Bouncing Ball", "Bounce Coach", "Hacker News", "GitHub"])
         #expect((phrases.firstIndex(of: "Bouncing Ball") ?? Int.max) < (phrases.firstIndex(of: "open_app") ?? Int.max))
         #expect(phrases.count <= PaceTranscriptionContextualPhraseBuilder.maximumPhraseCount)
     }

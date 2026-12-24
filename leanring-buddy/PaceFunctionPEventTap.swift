@@ -1,6 +1,31 @@
 import CoreGraphics
 import Foundation
 
+nonisolated struct PaceStopShortcut {
+    private var lastEscape: CGEventTimestamp?
+
+    mutating func handle(_ eventType: CGEventType, event: CGEvent) -> Bool {
+        if eventType == .keyDown {
+            if event.getIntegerValueField(.keyboardEventKeycode) == 53,
+                event.getIntegerValueField(.keyboardEventAutorepeat) == 0,
+                event.flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty
+            {
+                if let first = lastEscape, event.timestamp > first, event.timestamp - first <= 450_000_000 {
+                    lastEscape = nil
+                    return true
+                } else {
+                    lastEscape = event.timestamp
+                }
+            } else {
+                lastEscape = nil
+            }
+        } else if [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel].contains(eventType) {
+            lastEscape = nil
+        }
+        return false
+    }
+}
+
 nonisolated struct PaceFunctionPChord {
     private var ownsKeyPair = false
     private var isPressed = false
@@ -38,19 +63,28 @@ nonisolated struct PaceFunctionPChord {
 }
 
 // The worker owns the active tap and its chord state on one run loop. Only the
-// transition callback crosses to the main queue, so unrelated typing never waits on SwiftUI.
+// shortcut callbacks cross to the main queue, so unrelated typing never waits on SwiftUI.
 nonisolated final class PaceFunctionPEventTap: @unchecked Sendable {
+    private var stopShortcut = PaceStopShortcut()
+    private let onStop: @Sendable () -> Void
     private var chord = PaceFunctionPChord()
     private var tap: CFMachPort?
     private let didTransition: @Sendable (BuddyPushToTalkShortcut.ShortcutTransition) -> Void
 
-    init(didTransition: @escaping @Sendable (BuddyPushToTalkShortcut.ShortcutTransition) -> Void) {
+    init(
+        onStop: @escaping @Sendable () -> Void,
+        didTransition: @escaping @Sendable (BuddyPushToTalkShortcut.ShortcutTransition) -> Void
+    ) {
+        self.onStop = onStop
         self.didTransition = didTransition
     }
 
     func run() -> Bool {
         guard !Thread.current.isCancelled else { return true }
-        let mask = [CGEventType.flagsChanged, .keyDown, .keyUp].reduce(CGEventMask(0)) {
+        let events: [CGEventType] = [
+            .flagsChanged, .keyDown, .keyUp, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel,
+        ]
+        let mask = events.reduce(CGEventMask(0)) {
             $0 | (CGEventMask(1) << $1.rawValue)
         }
         guard
@@ -85,11 +119,12 @@ nonisolated final class PaceFunctionPEventTap: @unchecked Sendable {
         return Thread.current.isCancelled
     }
 
-    private func handle(_ type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+    func handle(_ type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(event)
         }
+        if stopShortcut.handle(type, event: event) { onStop() }
         let result = chord.handle(
             type, keyCode: UInt16(event.getIntegerValueField(.keyboardEventKeycode)),
             flags: event.flags, isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0)

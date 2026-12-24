@@ -177,6 +177,9 @@ extension CompanionManager {
     /// and resumes the instant PTT releases. Idempotent: invoking
     /// `start()` again is a no-op on the spotter side.
     func bindWakeWordSpotterObservation() {
+        if let spotter = wakeWordSpotter as? PaceAppleSpeechWakeWordSpotter {
+            spotter.$isRecognitionLive.removeDuplicates().assign(to: &$isWakeWordRunning)
+        }
         wakeWordToggleCancellable = $isAlwaysListeningEnabled
             .receive(on: DispatchQueue.main)
             .sink { [weak self] isEnabled in
@@ -335,8 +338,9 @@ extension CompanionManager {
             playCaptureAcknowledgementCue()
         }
         guard voiceState != .responding else { return }
+        PaceLatencyBudget.shared.mark(.audioCaptured)
         currentTurnHUDState = .understanding("Audio captured")
-        let recognizedText = captured.recognizedText.isEmpty ? liveSpeechDraft : captured.recognizedText
+        let recognizedText = liveSpeechDraft.isEmpty ? captured.recognizedText : liveSpeechDraft
         if !recognizedText.isEmpty {
             liveSpeechDraft = recognizedText
         }
@@ -350,7 +354,16 @@ extension CompanionManager {
         lastPartialTranscriptFromActiveDictation = nil
     }
 
+    func cancelCaptureTiming() {
+        guard let captureTiming else { return }
+        self.captureTiming = nil
+        if PaceLatencyBudget.shared.currentTurn === captureTiming {
+            PaceLatencyBudget.shared.cancelTurn()
+        }
+    }
+
     func handleCaptureWithoutSpeech(_ message: String) {
+        cancelCaptureTiming()
         finishCaptureTranscriptFeedback()
         guard voiceState != .responding else { return }
         guard currentTurnHUDState.status != .failed else { return }
@@ -368,6 +381,11 @@ extension CompanionManager {
 
     func bindVoiceStateObservation() {
         buddyDictationManager.onCaptureFailure = { [weak self] message in self?.handleCaptureWithoutSpeech(message) }
+        buddyDictationManager.onDisplayDraft = { [weak self] text in
+            guard let self, self.voiceState != .responding, !text.isEmpty, self.liveSpeechDraft != text else { return }
+            PaceLatencyBudget.shared.mark(.firstDraft)
+            self.liveSpeechDraft = text
+        }
         buddyDictationManager.onAudioCaptured = { [weak self] captured in self?.handleAudioCaptured(captured) }
         buddyDictationManager.onTranscriptFinalized = { [weak self] in self?.finishCaptureTranscriptFeedback() }
         buddyDictationManager.onNoSpeechRecognized = { [weak self] in
@@ -437,12 +455,33 @@ extension CompanionManager {
             }
     }
 
+    var hasWorkToStop: Bool {
+        if voiceState != .idle || queuedChatTurnCount > 0 || ttsClient.isPlaying { return true }
+        guard let userEvent = activeConversationUserEvent else { return false }
+        return conversationRecorder.event(withIdentifier: userEvent.eventID)?.deliveryState == .accepted
+    }
+
     func bindShortcutTransitions() {
+        globalPushToTalkShortcutMonitor.onStopRequested = { [weak self] in
+            guard let self, hasWorkToStop
+            else { return }
+            let lease = turnLeaseRegistry.currentLease
+            Task { @MainActor [weak self] in
+                guard let self, turnLeaseRegistry.isCurrent(lease), hasWorkToStop else { return }
+                queuedChatTurnDrainTask?.cancel()
+                queuedChatTurnDrainTask = nil
+                clearQueuedChatTurns()
+                cancelCurrentTurnFromPanel()
+            }
+        }
         shortcutTransitionCancellable = globalPushToTalkShortcutMonitor
             .shortcutTransitionPublisher
+            .map { [weak self] transition in
+                (transition, self?.globalPushToTalkShortcutMonitor.pressStartedAt ?? Date())
+            }
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] transition in
-                self?.handleShortcutTransition(transition)
+            .sink { [weak self] event in
+                self?.handleShortcutTransition(event.0, pressedAt: event.1)
             }
 
         // Notch chat shortcut (default `cmd+shift+P`). The publisher
@@ -495,58 +534,29 @@ extension CompanionManager {
         guard !transcriptArrivedSinceRelease else { return }
         transcriptSafetyTask?.cancel()
         transcriptSafetyTask = Task { [weak self] in
-            // WhisperKit's first finalize after launch
-            // takes 5-10s on its own, and the previous timeout dropped
-            // the user's words too aggressively. The fallback below
-            // also rescues turns that have a partial but no final.
-            try? await Task.sleep(nanoseconds: 12_000_000_000)
+            do { try await Task.sleep(for: .seconds(12)) } catch { return }
             guard !Task.isCancelled else { return }
-            await MainActor.run {
-                guard let self else { return }
-                guard !self.transcriptArrivedSinceRelease else { return }
-                // If WhisperKit gave us a partial but never finalized,
-                // use the partial as the transcript — better than
-                // dropping the whole turn as "no audio detected".
-                if let rescuedPartial = self.lastPartialTranscriptFromActiveDictation,
-                    !rescuedPartial.isEmpty
-                {
-                    print("🗣️ Final transcript timed out — rescuing partial: \(rescuedPartial)")
-                    self.transcriptArrivedSinceRelease = true
-                    self.lastTranscript = rescuedPartial
-                    self.lastPartialTranscriptFromActiveDictation = nil
-                    _ = PaceAPIAuditLog.shared.beginTurn()
-                    PaceAnalytics.trackUserMessageSent(transcript: rescuedPartial)
-                    self.currentTurnHUDState = .understanding("classifying intent")
-                    self.responseOverlayManager.updateStreamingText("Heard you")
-                    self.sendTranscriptToPlannerWithScreenshot(
-                        transcript: rescuedPartial, allowsPermissionPrompt: true,
-                        voiceThreadRootID: self.captureThreadRootID)
-                    return
-                }
-                print("⚠️ Transcript didn't arrive within 12s — resetting state")
-                PaceAPIAuditLog.shared.record(
-                    subsystem: "dictation",
-                    operation: "finalize_timeout",
-                    target: self.buddyDictationManager.transcriptionProvider.displayName,
-                    durationMilliseconds: 12000,
-                    outcome: "no_transcript",
-                    detail: "no partial captured"
-                )
-                self.responseOverlayManager.updateStreamingText("No speech recognized. Try again.")
-                self.responseOverlayManager.finishStreaming()
-                self.voiceState = .idle
-                self.currentTurnHUDState = .failed("No speech recognized. Try again.")
-                if self.isWalkingAvatarEnabled {
-                    self.avatarOverlayManager?.show()
-                }
-                self.currentDictationTrigger = .keyboard
-            }
+            self?.handleTranscriptSafetyTimeout()
         }
     }
 
-    func deferKeyboardPress(threadRootID: String?, maximumWait: Duration = .seconds(8)) {
+    func handleTranscriptSafetyTimeout() {
+        guard !transcriptArrivedSinceRelease else { return }
+        PaceAPIAuditLog.shared.record(
+            subsystem: "dictation", operation: "finalize_timeout",
+            target: buddyDictationManager.transcriptionProvider.displayName,
+            durationMilliseconds: 12000, outcome: "no_final",
+            detail: lastPartialTranscriptFromActiveDictation == nil ? "no_preview" : "preview_discarded")
+        if buddyDictationManager.isFinalizingTranscript {
+            buddyDictationManager.cancelCurrentDictation(preserveDraftText: false)
+        }
+        handleCaptureWithoutSpeech("Couldn't confirm what you said. Try again.")
+    }
+
+    func deferKeyboardPress(threadRootID: String?, pressedAt: Date = Date(), maximumWait: Duration = .seconds(8)) {
         clearDeferredKeyboardPress()
-        let press = DeferredKeyboardPress(threadRootID: threadRootID, deadline: .now + maximumWait)
+        let press = DeferredKeyboardPress(
+            pressedAt: pressedAt, threadRootID: threadRootID, deadline: .now + maximumWait)
         deferredKeyboardPress = press
         keyboardCaptureHint = .waiting
         deferredPressDeadlineTask = Task { @MainActor [weak self] in
@@ -607,12 +617,13 @@ extension CompanionManager {
                 globalPushToTalkShortcutMonitor.isShortcutCurrentlyPressed,
                 !globalPushToTalkShortcutMonitor.isSimulatedPressActive, currentDictationTrigger == .keyboard
             else { return }
-            handleShortcutTransition(.pressed, resuming: press)
+            handleShortcutTransition(.pressed, pressedAt: press.pressedAt, resuming: press)
         }
     }
 
     func handleShortcutTransition(
-        _ transition: BuddyPushToTalkShortcut.ShortcutTransition, resuming deferredPress: DeferredKeyboardPress? = nil
+        _ transition: BuddyPushToTalkShortcut.ShortcutTransition, pressedAt: Date = Date(),
+        resuming deferredPress: DeferredKeyboardPress? = nil
     ) {
         switch transition {
         case .pressed:
@@ -633,7 +644,7 @@ extension CompanionManager {
                 if buddyDictationManager.isFinalizingTranscript, currentDictationTrigger == .keyboard,
                     !globalPushToTalkShortcutMonitor.isSimulatedPressActive
                 {
-                    deferKeyboardPress(threadRootID: voiceThreadRootID)
+                    deferKeyboardPress(threadRootID: voiceThreadRootID, pressedAt: pressedAt)
                 }
                 return
             }
@@ -729,11 +740,9 @@ extension CompanionManager {
             responseOverlayManager.updateStreamingText("Starting microphone…")
 
             print("🎙️ PTT pressed — starting dictation (trigger=\(currentDictationTrigger))")
-            // Stamp PTT press for STT latency measurement.
-            pttPressedAt = Date()
-            // Start a per-turn latency budget tracker.
-            PaceLatencyBudget.shared.startTurn(trigger: .pushToTalk)
+            captureTiming = PaceLatencyBudget.shared.startTurn(trigger: .pushToTalk, pressedAt: pressedAt)
             prewarmFastAnswerCredentialsIfNeeded()
+            if usesGlimmerForEverydayAnswers { PaceGlimmerRuntime.shared.preload() }
             // Fire the screen-context pre-warm in parallel with dictation.
             // VLM + OCR run during the user's natural speech time (~2-5s)
             // and the result is awaited by the agent loop's first step —
@@ -781,10 +790,11 @@ extension CompanionManager {
             // must not extend this manager's lifetime past app teardown.
             shortcutPressOwnsCapture = true
             let captureMode = currentDictationTrigger.captureMode
-            let allowsSpeculativeAction =
-                voiceThreadRootID == nil
-                && (BuddyPushToTalkShortcut.currentShortcutOption != .rightOption
-                    || currentDictationTrigger != .keyboard)
+            let glimmerPreview: PaceGlimmerVoicePreview? =
+                usesGlimmerForEverydayAnswers && isSpeculativePlannerRaceEnabled
+                    && currentDictationTrigger == .keyboard && voiceThreadRootID == nil
+                    && activeConversationLanguageMode != .japanesePractice
+                ? PaceGlimmerVoicePreview() : nil
             pendingKeyboardShortcutStartTask = Task { [weak self] in
                 guard let self else { return }
                 await self.buddyDictationManager.startDictation(
@@ -796,7 +806,20 @@ extension CompanionManager {
                     updateDraftText: { [weak self] partialTranscript in
                         // Capture identity is checked before this synchronous MainActor delivery.
                         let trimmedPartial = partialTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if let self, let glimmerPreview {
+                            if self.usesGlimmerForEverydayAnswers && self.isSpeculativePlannerRaceEnabled
+                                && self.buddyDictationManager.isRecordingFromKeyboardShortcut
+                                && self.diagramOverlayController.document == nil
+                                && self.imageOverlayController.lastSuccessfulArtifact == nil
+                                && PaceGlimmerRuntime.shared.isRunning
+                            {
+                                glimmerPreview.update(trimmedPartial)
+                            } else {
+                                glimmerPreview.discard()
+                            }
+                        }
                         guard !trimmedPartial.isEmpty else { return }
+                        PaceLatencyBudget.shared.mark(.firstDraft)
                         self?.lastPartialTranscriptFromActiveDictation = trimmedPartial
                         self?.liveSpeechDraft = trimmedPartial
                     },
@@ -809,38 +832,29 @@ extension CompanionManager {
                         _ = PaceAPIAuditLog.shared.beginTurn()
                         print("🗣️ Companion received transcript: \(finalTranscript)")
                         // Record STT latency: PTT press → final transcript.
-                        if let pressedAt = self.pttPressedAt {
+                        if let pressedAt = self.captureTiming?.timestamps[.pttPress] {
                             let sttMs = Int(Date().timeIntervalSince(pressedAt) * 1000)
                             let wordCount = finalTranscript.split(separator: " ").count
                             PaceTelemetryLog.recordSTTLatency(
                                 milliseconds: sttMs,
                                 transcriptWordCount: wordCount
                             )
-                            self.pttPressedAt = nil
                         }
-                        // Mark STT complete in the latency budget.
-                        PaceLatencyBudget.shared.mark(.sttComplete)
+                        self.captureTiming?.mark(.sttComplete)
+                        self.captureTiming = nil
                         PaceAnalytics.trackUserMessageSent(transcript: finalTranscript)
                         self.currentTurnHUDState = .understanding("Heard you · Working…")
                         self.responseOverlayManager.updateStreamingText("Heard you")
                         self.sendTranscriptToPlannerWithScreenshot(
                             transcript: finalTranscript, allowsPermissionPrompt: true,
-                            voiceThreadRootID: voiceThreadRootID)
-                    },
-                    speculativeFastAction: allowsSpeculativeAction
-                        ? { [weak self] stablePartial in
-                            Task { @MainActor [weak self] in
-                            guard let self else { return }
-                            print("⚡️ Speculative fast-action triggered: \(stablePartial)")
-                            // Mark STT complete early — the speculative
-                            // path bypasses the normal submit flow.
-                            PaceLatencyBudget.shared.mark(.sttComplete)
-                            // Execute the fast-action immediately.
-                            // This runs the same handleFastLocalActionPath
-                            // the normal path uses, but before PTT release.
-                            self.handleSpeculativeFastAction(transcript: stablePartial)
-                        }
-                        } : nil
+                            voiceThreadRootID: voiceThreadRootID,
+                            glimmerPreview: glimmerPreview?.confirm(
+                                finalTranscript,
+                                eligible: self.usesGlimmerForEverydayAnswers && self.isSpeculativePlannerRaceEnabled
+                                    && self.activeConversationLanguageMode != .japanesePractice
+                                    && self.diagramOverlayController.document == nil
+                                    && self.imageOverlayController.lastSuccessfulArtifact == nil))
+                    }
                 )
             }
         case .released:

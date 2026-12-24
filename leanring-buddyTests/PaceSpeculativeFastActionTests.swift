@@ -2,9 +2,7 @@
 //  PaceSpeculativeFastActionTests.swift
 //  leanring-buddyTests
 //
-//  Tests for the speculative fast-action path — verifies that
-//  deterministic commands are detected on stable partial transcripts
-//  and that the speculative execution logic is correct.
+//  Parser matches are provisional until recognition delivers a final transcript.
 //
 
 import Foundation
@@ -63,27 +61,19 @@ struct PaceSpeculativeFastActionTests {
         #expect(result == nil)
     }
 
-    // MARK: - Word count gating
-
-    /// The speculative path requires at least 2 words. This test
-    /// verifies that common commands meet that threshold.
-    @Test
-    func commonCommands_meetMinWordCount() {
-        let commands = ["open music", "volume up", "volume down", "undo that", "open safari"]
-        for command in commands {
-            let wordCount = command.split(separator: " ").count
-            #expect(wordCount >= 2, "Command \"\(command)\" has \(wordCount) words, need >= 2")
-        }
-    }
-
-    /// Single-word partials should NOT meet the word count threshold.
-    @Test
-    func singleWordPartials_doNotMeetMinWordCount() {
-        let partials = ["open", "volume", "undo", "hey"]
-        for partial in partials {
-            let wordCount = partial.split(separator: " ").count
-            #expect(wordCount < 2, "Partial \"\(partial)\" has \(wordCount) words, should be < 2")
-        }
+    @MainActor @Test
+    func matchingStablePrefixDoesNotFinalizeAnAction() {
+        let manager = PacePushToTalkManager()
+        var completions = 0
+        manager.onTranscriptFinalized = { completions += 1 }
+        manager.handlePartialTranscriptUpdate("open Music")
+        manager.handlePartialTranscriptUpdate("open Music and")
+        #expect(manager.latestStablePartialTranscript.lowercased().contains("open music"))
+        #expect(!manager.hasReceivedFinalTranscript && completions == 0)
+        manager.handleFinalTranscriptUpdate("open Music and Mail")
+        #expect(manager.latestRecognizedText == "open Music and Mail")
+        manager.finishCurrentDictationSessionIfNeeded(shouldSubmitFinalDraft: true)
+        #expect(completions == 1)
     }
 
     // MARK: - LocalAgreement stabilizer

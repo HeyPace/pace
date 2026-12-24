@@ -52,13 +52,15 @@ struct PaceSkillStep: Codable, Equatable {
 /// reusable work.
 enum PaceSkillLoader {
 
+    private static let installedSkills = loadSkillsFromDirectory(bundledSkillsDirectory()) ?? []
+
     /// Load all .skill.md files from bundled and user directories.
     static func loadAllSkills(
         bundledSkillsDirectoryURL: URL? = nil,
         userSkillsDirectoryURL: URL? = nil
     ) -> [PaceSkillFile] {
         let userSkills = loadSkillsFromDirectory(userSkillsDirectoryURL ?? userSkillsDirectory()) ?? []
-        let bundledSkills = loadSkillsFromDirectory(bundledSkillsDirectoryURL ?? bundledSkillsDirectory()) ?? []
+        let bundledSkills = bundledSkillsDirectoryURL.map { loadSkillsFromDirectory($0) ?? [] } ?? installedSkills
         var loadedSlugs: Set<String> = []
         // Installing new defaults must not replace a user's existing workflow.
         return (userSkills + bundledSkills).filter { loadedSlugs.insert($0.slug.lowercased()).inserted }

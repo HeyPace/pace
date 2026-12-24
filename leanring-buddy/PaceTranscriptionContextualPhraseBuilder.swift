@@ -13,35 +13,34 @@ enum PaceTranscriptionContextualPhraseBuilder {
 
     static func phrasesForCurrentTurn(
         frontmostApplicationName: String? = NSWorkspace.shared.frontmostApplication?.localizedName,
-        additionalTerms: [String] = []
+        additionalTerms: [String] = [],
+        compactEnglishPrompt: Bool = false
     ) -> [String] {
         var candidatePhrases: [String] = [
             "Pace",
-            "Raycast",
-            "LM Studio",
-            "Qwen",
-            "Qwen three",
-            "WhisperKit",
-            "ScreenCaptureKit",
-            "SwiftUI",
-            "AppKit",
-            "Accessibility",
-            "AX",
-            "Finder",
-            "Notes",
-            "Mail",
-            "Calendar",
-            "Reminders",
-            "Things",
-            "Shortcuts",
-            "Messages"
+            "Hacker News",
+            "GitHub pull requests",
         ]
+
+        // Whisper decodes prompt tokens on every pass, including after release.
+        if !compactEnglishPrompt {
+            candidatePhrases.insert("GitHub", at: 2)
+            candidatePhrases += [
+                "Raycast", "LM Studio", "Qwen", "Qwen three", "WhisperKit",
+                "ScreenCaptureKit", "SwiftUI", "AppKit", "Accessibility", "AX", "Finder", "Notes",
+                "Mail", "Calendar", "Reminders", "Things", "Shortcuts", "Messages",
+            ]
+        }
 
         if let frontmostApplicationName {
             candidatePhrases.append(frontmostApplicationName)
         }
 
         candidatePhrases.insert(contentsOf: uniquePhrases(additionalTerms).filter { $0.count <= 80 }, at: 1)
+
+        if compactEnglishPrompt {
+            return Array(uniquePhrases(candidatePhrases).prefix(maximumPhraseCount))
+        }
 
         for toolDefinition in PaceToolRegistry.localTools {
             candidatePhrases.append(toolDefinition.canonicalName)

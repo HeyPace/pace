@@ -7,15 +7,33 @@
 //
 
 import Foundation
+import Speech
 
 @MainActor
 extension CompanionManager {
 
     // MARK: - Proactivity profile
 
-    func setAlwaysListeningEnabled(_ enabled: Bool) {
+    // Wake detection uses Apple Speech even when dictation uses WhisperKit.
+    static func needsWakeSpeechPermission(
+        status: SFSpeechRecognizerAuthorizationStatus = SFSpeechRecognizer.authorizationStatus()
+    ) -> Bool {
+        status != .authorized
+    }
+
+    @discardableResult
+    func setAlwaysListeningEnabled(_ enabled: Bool) -> Bool {
+        if enabled && !hasMicrophonePermission {
+            requestMicrophoneAccess()
+            return false
+        }
+        if enabled && Self.needsWakeSpeechPermission() {
+            requestSpeechRecognitionPermission()
+            return false
+        }
         isAlwaysListeningEnabled = enabled
         PaceUserPreferencesStore.setBool(enabled, for: .isAlwaysListeningEnabled)
+        return true
     }
     func setFocusFatigueNudgesEnabled(_ enabled: Bool) {
         areFocusFatigueNudgesEnabled = enabled

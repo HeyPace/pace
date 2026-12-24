@@ -49,20 +49,15 @@ final class CompanionManager: ObservableObject {
     var activePacePadTurnUsesOffDevicePlanner = false
     var pendingPacePadPhysicalSceneContext: String?
     @Published var lastTranscript: String?
-    /// Timestamp of the most recent PTT press, used to measure STT
-    /// latency (time from key press → final transcript arrival).
-    var pttPressedAt: Date?
+    /// Only the originating capture may close its timing record.
+    var captureTiming: TurnBudget?
     /// The live speech transcript shown as an in-progress user bubble in the
     /// chat panel while the user is talking. Holds the streaming partial
     /// during listening, then the final transcript through the turn, and is
     /// cleared once the committed user message lands in the chat transcript.
     @Published var liveSpeechDraft: String = ""
 
-    /// Most recent partial transcript from the active dictation session.
-    /// Used by the post-release safety net so a slow WhisperKit finalize
-    /// doesn't lose the user's words — if no final transcript arrives
-    /// within the timeout but a partial exists, we treat the partial as
-    /// the final instead of dropping the whole turn as "no audio detected".
+    /// Provisional text is display-only, including when final transcription fails.
     var lastPartialTranscriptFromActiveDictation: String?
     @Published var currentAudioPowerLevel: CGFloat = 0
     @Published var hasAccessibilityPermission = false
@@ -307,6 +302,7 @@ final class CompanionManager: ObservableObject {
     var activeConversationScreenSuggestionContext: PaceScreenSuggestionRequestContext?
     var captureThreadRootID: String?
     var pendingTypedConversationEventIdentifier: String?
+    var activeReplyOrigin: ConversationEvent.Origin = .assistant
     var activeConversationVisibleAssistantText = ""
     var activeConversationAssistantEventIdentifier: String?
     var lastConversationAssistantEventIdentifier: String?
@@ -435,6 +431,10 @@ final class CompanionManager: ObservableObject {
     // The action executor synthesises real mouse/keyboard events on the
     // user's behalf. Gated behind Info.plist EnableActions — when false,
     // every method here logs and returns without posting anything.
+    var newsReader = PaceNewsReader()
+    var previousNewsStory: PaceNewsReader.Reference?
+    var previousQuickScroll: PaceScrollContinuation?
+    var launchLearning = PaceLaunchLearning.shared
     lazy var actionExecutor: PaceActionExecutor = {
         return PaceActionExecutor()
     }()
@@ -601,6 +601,7 @@ final class CompanionManager: ObservableObject {
     {
         didSet {
             if !useLocalVLMForScreenContext {
+                visionOCRClient.clearRecognizedText()
                 setWatchModeEnabled(false)
                 diagramOverlayController.dismiss()
                 imageOverlayController.dismiss()
@@ -611,6 +612,7 @@ final class CompanionManager: ObservableObject {
     func setUseLocalVLMForScreenContext(_ enabled: Bool) {
         useLocalVLMForScreenContext = enabled
         PaceUserPreferencesStore.setBool(enabled, for: .useLocalVLMForScreenContext)
+        _ = visionOCRClient.warmModelIfEnabled(enabled)
     }
 
     /// Wave 4 speed lever: when ON, screen-action / screen-description
@@ -841,6 +843,7 @@ final class CompanionManager: ObservableObject {
     var powerCatalogDiscoveryOverride: (() async -> PaceDiscoveredAutomationCatalog)?
     var reusableWorkAuthoringPlannerOverride: (any BuddyPlannerClient)?
     var hasRecordedCurrentTurnSpeechUserContext = false
+    var activePowerDependencies: [PaceManagedPower] = []
     var activeManagedPower: PaceManagedPower?
     var localMediaCatalog = PaceLocalMediaCatalog()
     var managedPowerStore = PaceManagedPowerStore()
@@ -897,6 +900,7 @@ final class CompanionManager: ObservableObject {
     @Published var currentRequestStartedAt: Date?
     var ignoresRejectedPracticeShortcutRelease = false
     struct DeferredKeyboardPress {
+        let pressedAt: Date
         let identifier = UUID()
         let threadRootID: String?
         let deadline: ContinuousClock.Instant
@@ -1177,6 +1181,10 @@ final class CompanionManager: ObservableObject {
         PacePlannerTierStore.loadConfiguration().cliDirectUpstream
     }()
 
+    @Published var automaticGlimmerEnabled = UserDefaults.standard.bool(forKey: "PaceAutomaticGlimmer") {
+        didSet { UserDefaults.standard.set(automaticGlimmerEnabled, forKey: "PaceAutomaticGlimmer") }
+    }
+
     @Published var fastEverydayAnswersEnabled = PacePlannerTierStore.fastEverydayAnswersEnabled()
 
     /// The provider Direct-API turns will target when tier == .directAPI.
@@ -1229,6 +1237,8 @@ final class CompanionManager: ObservableObject {
     /// hold until the LAST one finishes.
     var headlessOffDevicePlannerCallCount: Int = 0 { didSet { refreshOffDeviceIndicator() } }
 
+    @Published var isWakeWordRunning = false
+    @Published var hasWakeSpeechPermission = false
     @Published var isAlwaysListeningEnabled: Bool =
         PaceUserPreferencesStore
         .bool(.isAlwaysListeningEnabled, default: false)
