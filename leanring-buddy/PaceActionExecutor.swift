@@ -572,6 +572,7 @@ struct PaceAXLabelPressResolver {
         case matched(ExactButton)
         case unavailable
         case unsafe
+        case incomplete
     }
 
     static func requestedButton(_ transcript: String) -> String? {
@@ -617,7 +618,8 @@ struct PaceAXLabelPressResolver {
         guard stringAttribute(kAXRoleAttribute as CFString, of: window) == kAXWindowRole else { return .unsafe }
         let result = findButton(label, in: window)
         guard case .matched(let match) = result else { return result }
-        guard visibleAtCenter(match.element), PaceScreenWatchSessionSnapshot.current().allowsScreenWatch,
+        guard visibleAtCenter(match.element) else { return .incomplete }
+        guard PaceScreenWatchSessionSnapshot.current().allowsScreenWatch,
             focusedWindowElement(in: app) == window,
             NSWorkspace.shared.frontmostApplication?.processIdentifier == process
         else { return .unsafe }
@@ -639,12 +641,12 @@ struct PaceAXLabelPressResolver {
             let element = queue[index]
             index += 1
             var values: CFArray?
-            guard !Task.isCancelled, ContinuousClock.now < deadline else { return .unsafe }
+            guard !Task.isCancelled, ContinuousClock.now < deadline else { return .incomplete }
             guard
                 AXUIElementSetMessagingTimeout(element, 0.06) == .success,
                 AXUIElementCopyMultipleAttributeValues(element, attributes, [], &values) == .success,
                 let fields = values as? [Any], fields.count == 5, let role = fields[0] as? String
-            else { return .unsafe }
+            else { return .incomplete }
             if pressableRoles.contains(role) {
                 let title = (fields[1] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 let name = title.isEmpty ? fields[2] as? String : title
@@ -654,7 +656,7 @@ struct PaceAXLabelPressResolver {
                 }
             }
             if let children = fields[4] as? [AXUIElement] {
-                guard children.count <= 800 - queue.count else { return .unsafe }
+                guard children.count <= 800 - queue.count else { return .incomplete }
                 queue.append(contentsOf: children)
             } else {
                 let value = fields[4] as CFTypeRef
@@ -662,10 +664,10 @@ struct PaceAXLabelPressResolver {
                 guard CFGetTypeID(value) == AXValueGetTypeID(),
                     AXValueGetValue(value as! AXValue, .axError, &error),
                     error == .attributeUnsupported || error == .noValue
-                else { return .unsafe }
+                else { return .incomplete }
             }
         }
-        guard ContinuousClock.now < deadline else { return .unsafe }
+        guard ContinuousClock.now < deadline else { return .incomplete }
         guard let match else { return .unavailable }
         return .matched(ExactButton(label: label, window: window, element: match))
     }

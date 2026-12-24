@@ -1237,6 +1237,7 @@ final class CompanionManager: ObservableObject {
     var headlessOffDevicePlannerCallCount: Int = 0 { didSet { refreshOffDeviceIndicator() } }
 
     @Published var isWakeWordRunning = false
+    @Published var hasWakeSpeechPermission = false
     @Published var isAlwaysListeningEnabled: Bool =
         PaceUserPreferencesStore
         .bool(.isAlwaysListeningEnabled, default: false)

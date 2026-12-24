@@ -61,6 +61,9 @@ struct PaceNewsReaderTests {
         let first = try #require(reply.range(of: "I’ve tried it."))
         let second = try #require(reply.range(of: "Another perspective."))
         #expect(first.lowerBound < second.lowerBound)
+        let reading = try #require(manager.chatSession.userFacingMessages.last { $0.origin == .newsReading })
+        let history = manager.chatSession.plannerHistory(forThreadRootID: reading.id, excludingTurnID: nil)
+        #expect(history.isEmpty)
         #expect(planner.calls == 0)
         manager.previousNewsStory?.expiry = .now
         await run("Click on it and read me the comments also")

@@ -1,4 +1,3 @@
-import Speech
 import SwiftUI
 
 struct PaceChatQuickControls: View {
@@ -22,13 +21,6 @@ struct PaceChatQuickControls: View {
         .fixedSize()
     }
 
-    // The wake spotter always uses Apple Speech, even when dictation uses WhisperKit.
-    static func needsWakeSpeechPermission(
-        status: SFSpeechRecognizerAuthorizationStatus = SFSpeechRecognizer.authorizationStatus()
-    ) -> Bool {
-        status != .authorized
-    }
-
     private func wakeWordToggle(showLabel: Bool) -> some View {
         let enabled = companionManager.isAlwaysListeningEnabled
         let enabledIcon = companionManager.isWakeWordRunning ? "waveform" : "pause.fill"
@@ -36,13 +28,7 @@ struct PaceChatQuickControls: View {
             isOn: Binding(
                 get: { companionManager.isAlwaysListeningEnabled },
                 set: { requested in
-                    if requested && !companionManager.hasMicrophonePermission {
-                        companionManager.requestMicrophoneAccess()
-                    } else if requested && Self.needsWakeSpeechPermission() {
-                        companionManager.requestSpeechRecognitionPermission()
-                    } else {
-                        companionManager.setAlwaysListeningEnabled(requested)
-                    }
+                    companionManager.setAlwaysListeningEnabled(requested)
                 }
             )
         ) {
@@ -72,7 +58,7 @@ struct PaceChatQuickControls: View {
                 : "Hey Pace is paused. Check on-device speech recognition, microphone access and Low Power Mode."
         }
         if !companionManager.hasMicrophonePermission { return "Allow microphone access, then turn on Hey Pace" }
-        if Self.needsWakeSpeechPermission() { return "Allow speech recognition, then turn on Hey Pace" }
+        if !companionManager.hasWakeSpeechPermission { return "Allow speech recognition, then turn on Hey Pace" }
         return "Keep the microphone on to listen for “Hey Pace” on this Mac"
     }
 

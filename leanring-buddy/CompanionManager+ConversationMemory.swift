@@ -174,6 +174,7 @@ extension CompanionManager {
         userEventIdentifier: String? = nil,
         recordsAssistantEvent: Bool = true,
         recordsAssistantDerivedMemory: Bool = true,
+        assistantOrigin: ConversationEvent.Origin = .assistant,
         powerCatalog: PaceChatPowerCatalog? = nil
     ) {
         let isRemoteResponse = activePacePadTurnIdentifier != nil
@@ -234,7 +235,7 @@ extension CompanionManager {
             conversationRecorder.record(
                 ConversationEvent(
                     eventID: assistantEventIdentifier,
-                    turnID: stableTurnId, role: .pace, origin: .assistant, text: visibleAssistantResponse,
+                    turnID: stableTurnId, role: .pace, origin: assistantOrigin, text: visibleAssistantResponse,
                     createdAt: recordedAt, speechRequest: spokenRequest, powerCatalog: powerCatalog))
         }
         if ownsActiveStream {

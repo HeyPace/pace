@@ -101,8 +101,10 @@ extension CompanionManager {
         let spokenText: String
         switch command {
         case .start:
-            setAlwaysListeningEnabled(true)
-            spokenText = "always listening is on."
+            spokenText =
+                setAlwaysListeningEnabled(true)
+                ? "always listening is on."
+                : "Allow microphone and speech recognition access, then try again."
         case .stop:
             setAlwaysListeningEnabled(false)
             spokenText = "always listening is off."

@@ -193,7 +193,7 @@ final class PaceGlimmerRuntime {
         let expectedProcess = processID
         preparation = Task { [weak self] in
             guard let self, !Task.isCancelled, self.processID == expectedProcess else { return false }
-            defer { if self.processID == expectedProcess { self.preparation = nil } }
+            defer { if !Task.isCancelled { self.preparation = nil } }
             guard self.activeRequests == 0, !self.underPressure else { return false }
             do {
                 _ = try await self.directAnswer("", preparing: true)
@@ -221,9 +221,12 @@ final class PaceGlimmerRuntime {
         let generation = criticalPressureGeneration
         if let preparation {
             let expectedProcess = processID
-            _ = await preparation.value
+            let prepared = await preparation.value
             try Task.checkCancellation()
             guard generation == criticalPressureGeneration, !underPressure else { throw pressureFailure }
+            if !prepared, !preparation.isCancelled, processID == nil {
+                throw RuntimeFailure(message: "Glimmer could not start. Check llama.cpp, model files and free memory.")
+            }
             guard expectedProcess == processID else { throw CancellationError() }
         }
         activeRequests += 1

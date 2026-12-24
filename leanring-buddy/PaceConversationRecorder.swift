@@ -2,7 +2,7 @@ import Foundation
 
 nonisolated struct ConversationEvent: Codable, Equatable, Identifiable, Sendable {
     nonisolated enum Origin: String, Codable, Sendable {
-        case voice, typed, assistant, progress, proactive, reminder, failure
+        case voice, typed, assistant, progress, proactive, reminder, failure, newsReading
     }
 
     nonisolated enum DeliveryState: String, Codable, Sendable {

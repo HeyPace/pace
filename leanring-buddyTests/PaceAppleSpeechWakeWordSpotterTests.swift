@@ -23,10 +23,10 @@ import Testing
 struct PaceAppleSpeechWakeWordSpotterTests {
 
     @Test func wakeControlRequiresAppleSpeechEvenWithLocalDictation() {
-        #expect(PaceChatQuickControls.needsWakeSpeechPermission(status: .notDetermined))
-        #expect(PaceChatQuickControls.needsWakeSpeechPermission(status: .restricted))
-        #expect(PaceChatQuickControls.needsWakeSpeechPermission(status: .denied))
-        #expect(!PaceChatQuickControls.needsWakeSpeechPermission(status: .authorized))
+        #expect(CompanionManager.needsWakeSpeechPermission(status: .notDetermined))
+        #expect(CompanionManager.needsWakeSpeechPermission(status: .restricted))
+        #expect(CompanionManager.needsWakeSpeechPermission(status: .denied))
+        #expect(!CompanionManager.needsWakeSpeechPermission(status: .authorized))
     }
 
     @Test

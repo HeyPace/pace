@@ -90,6 +90,7 @@ final class PaceAgentAdminTests: XCTestCase {
         let planner = PacePowerManagerTests.Author()
         manager.plannerClient = planner
         manager.textOnlyPlannerClient = planner
+        XCTAssertFalse(manager.showQuickCommandHelp("preview the PDF on my desktop"))
         var staleScroll = PaceScrollContinuation(direction: .down, windowNumber: 1, threadID: "other")
         XCTAssertFalse(manager.handleQuickCommand("again", previousScroll: staleScroll, turnID: nil))
         staleScroll = PaceScrollContinuation(direction: .down, windowNumber: 1, threadID: nil, expires: .now)

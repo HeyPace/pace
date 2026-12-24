@@ -941,17 +941,12 @@ extension CompanionManager {
 
         hasScreenRecordingPermission = permissionService.isGranted(.screenRecording)
         hasMicrophonePermission = permissionService.isGranted(.microphone)
-        // SFSpeechRecognizer.authorizationStatus() is a TCC-gated call; even
-        // reading it crashes any process without NSSpeechRecognitionUsage-
-        // Description in Info.plist. Skip it entirely when the active
-        // transcription provider does not use Speech (WhisperKit), so the
-        // call site cannot regress past whichever usage-description is in
-        // the bundle today.
-        if buddyDictationManager.transcriptionProvider.requiresSpeechRecognitionPermission {
-            hasSpeechRecognitionPermission = SFSpeechRecognizer.authorizationStatus() == .authorized
-        } else {
-            hasSpeechRecognitionPermission = true
-        }
+        let previouslyHadWakeSpeech = hasWakeSpeechPermission
+        hasWakeSpeechPermission =
+            Bundle.main.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") != nil
+            && !Self.needsWakeSpeechPermission()
+        hasSpeechRecognitionPermission =
+            !buddyDictationManager.transcriptionProvider.requiresSpeechRecognitionPermission || hasWakeSpeechPermission
 
         let calendarAuthorizationStatus = EKEventStore.authorizationStatus(for: .event)
         let reminderAuthorizationStatus = EKEventStore.authorizationStatus(for: .reminder)
@@ -976,9 +971,9 @@ extension CompanionManager {
 
         if isAlwaysListeningEnabled,
             previouslyHadMicrophone != hasMicrophonePermission
-                || previouslyHadSpeechRecognition != hasSpeechRecognitionPermission
+                || previouslyHadWakeSpeech != hasWakeSpeechPermission
         {
-            if hasMicrophonePermission && hasSpeechRecognitionPermission {
+            if hasMicrophonePermission && hasWakeSpeechPermission {
                 wakeWordSpotter.start()
             } else {
                 wakeWordSpotter.stop()

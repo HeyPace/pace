@@ -1349,7 +1349,8 @@ extension CompanionManager {
                 recordConversationTurn(
                     userTranscript: transcript, assistantResponse: completedActionFeedback,
                     recordsAssistantEvent: !explicitSpeechCompleted,
-                    recordsAssistantDerivedMemory: !explicitSpeechCompleted && newsRequest == nil)
+                    recordsAssistantDerivedMemory: !explicitSpeechCompleted && newsRequest == nil,
+                    assistantOrigin: newsRequest == nil ? .assistant : .newsReading)
             }
             responseOverlayManager.updateStreamingText(completedActionFeedback)
 
@@ -2150,6 +2151,13 @@ extension CompanionManager {
                 handleFastLocalActionPath(
                     transcript: transcript, fastActionParseResult: button.command,
                     acceptedTurnIdentifier: acceptedTurnIdentifier, exactButton: button)
+                return
+            case .incomplete:
+                handleClarificationTurn(
+                    transcript: transcript,
+                    clarification: .init(
+                        question: "I couldn’t check the whole window. Bring the button into view or click it manually.",
+                        options: []))
                 return
             case .unsafe:
                 handleClarificationTurn(

@@ -457,7 +457,7 @@ extension CompanionManager {
 
     func bindShortcutTransitions() {
         globalPushToTalkShortcutMonitor.onStopRequested = { [weak self] in
-            guard let self, voiceState != .idle || activeConversationUserEvent != nil || queuedChatTurnCount > 0
+            guard let self, voiceState != .idle || queuedChatTurnCount > 0
             else { return }
             let lease = turnLeaseRegistry.currentLease
             Task { @MainActor [weak self] in

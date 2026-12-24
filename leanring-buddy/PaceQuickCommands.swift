@@ -35,6 +35,12 @@ extension CompanionManager {
             let preview =
                 PaceFastActionCommandParser.browserShortcut(request)
                 ?? PaceFastActionCommandParser.parse(transcript: request)
+            // Keep unknown dry runs inert. Let ordinary document previews use normal routing.
+            if prefix == "preview", preview == nil,
+                !Set(request.split(separator: " ")).isDisjoint(with: ["pdf", "document", "file", "image", "photo"])
+            {
+                return false
+            }
             let message =
                 preview.map { "Preview only. \($0.executionPlan.approvalSummary)" }
                 ?? "Nothing ran. I can preview quick commands like “open Safari”."
@@ -77,6 +83,12 @@ extension CompanionManager {
                         return (app.bundleIdentifier, app.processIdentifier)
                     })
             else {
+                if [
+                    "new tab", "open a new tab", "open new tab", "press cmd+t", "press command+t", "press command t",
+                    "zoom in", "zoom out", "reset zoom",
+                ].contains(command) {
+                    return false
+                }
                 handleImmediateLocalModeResponse(
                     transcript: transcript, spokenText: "Switch to a supported browser first, then try again.")
                 return true
