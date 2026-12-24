@@ -15,7 +15,7 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
     let shortcutTransitionPublisher = PassthroughSubject<BuddyPushToTalkShortcut.ShortcutTransition, Never>()
 
     var onStopRequested: (() -> Void)?
-    private var lastEscape: CGEventTimestamp?
+    private var stopShortcut = PaceStopShortcut()
     private let shortcutOption: BuddyPushToTalkShortcut.ShortcutOption
     var currentModifierFlags: () -> CGEventFlags = { CGEventSource.flagsState(.combinedSessionState) }
     private(set) var pressStartedAt: Date?
@@ -138,7 +138,7 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
     }
 
     func stop(preservingSimulatedPress: Bool = false) {
-        lastEscape = nil
+        stopShortcut = PaceStopShortcut()
         cancelPendingRightOptionHold()
         functionPTapGeneration = UUID()
         functionPThread?.cancel()
@@ -171,23 +171,7 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
             return Unmanaged.passUnretained(event)
         }
 
-        if eventType == .keyDown {
-            if event.getIntegerValueField(.keyboardEventKeycode) == 53,
-                event.getIntegerValueField(.keyboardEventAutorepeat) == 0,
-                event.flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty
-            {
-                if let first = lastEscape, event.timestamp > first, event.timestamp - first <= 450_000_000 {
-                    lastEscape = nil
-                    onStopRequested?()
-                } else {
-                    lastEscape = event.timestamp
-                }
-            } else {
-                lastEscape = nil
-            }
-        } else if [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel].contains(eventType) {
-            lastEscape = nil
-        }
+        if stopShortcut.handle(eventType, event: event) { onStopRequested?() }
         guard !isSimulatedPressActive else { return Unmanaged.passUnretained(event) }
         if shortcutOption == .rightOption {
             handleRightOptionEvent(
@@ -249,12 +233,19 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
     private func startFunctionPTap() {
         guard functionPThread == nil else { return }
         let generation = functionPTapGeneration
-        let tap = PaceFunctionPEventTap { [weak self] transition in
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.functionPTapGeneration == generation else { return }
-                self.handleFunctionPTransition(transition)
-            }
-        }
+        let tap = PaceFunctionPEventTap(
+            onStop: { [weak self] in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.functionPTapGeneration == generation else { return }
+                    self.onStopRequested?()
+                }
+            },
+            didTransition: { [weak self] transition in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.functionPTapGeneration == generation else { return }
+                    self.handleFunctionPTransition(transition)
+                }
+            })
         let thread = Thread { [weak self] in
             if !tap.run() {
                 DispatchQueue.main.async { [weak self] in

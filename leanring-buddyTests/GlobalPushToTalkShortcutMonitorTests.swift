@@ -74,6 +74,26 @@ struct GlobalPushToTalkShortcutMonitorTests {
         withExtendedLifetime(observation) {}
     }
 
+    @Test func functionPTapStopsOnDoubleEscapeWithoutConsumingEvents() throws {
+        let stopped = DispatchSemaphore(value: 0)
+        let tap = PaceFunctionPEventTap(
+            onStop: { stopped.signal() },
+            didTransition: { _ in
+                Issue.record("Escape must not trigger push-to-talk")
+            })
+        let escape = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: true))
+        escape.flags = []
+        escape.timestamp = 1
+        #expect(tap.handle(.keyDown, event: escape) != nil)
+        _ = tap.handle(.leftMouseDown, event: escape)
+        escape.timestamp += 100_000_000
+        _ = tap.handle(.keyDown, event: escape)
+        #expect(stopped.wait(timeout: .now()) == .timedOut)
+        escape.timestamp += 100_000_000
+        #expect(tap.handle(.keyDown, event: escape) != nil)
+        #expect(stopped.wait(timeout: .now()) == .success)
+    }
+
     @Test func functionPConsumesOnlyItsOwnKeyPairAndReleasesInEitherOrder() {
         var chord = PaceFunctionPChord()
         let keyCode = BuddyPushToTalkShortcut.functionPKeyCode
