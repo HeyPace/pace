@@ -2,6 +2,10 @@
 
 Reproducible fast + correct checks for the local planner pipeline.
 
+## Offline agent experiments
+
+Run `python3 evals/agent_lab.py --bench` for simulated scenarios and a measured schema/decoder benchmark. See the [Agent Lab](../docs/knowledge/learnings/agent-lab.md) for fault injection and native tests. The live planner evals below use LM Studio.
+
 ## Why this exists
 
 Two things move regularly and need ongoing measurement:
