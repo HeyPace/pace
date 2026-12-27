@@ -72,7 +72,7 @@ struct PaceDictationFastPathTests {
     func dictate_callsTypeTextCallback() async {
         let fastPath = PaceDictationFastPath.shared
         var typedText: String?
-        fastPath.typeTextCallback = { text in
+        fastPath.typeTextCallback = { text, _ in
             typedText = text
             return true
         }
@@ -88,7 +88,7 @@ struct PaceDictationFastPathTests {
     func dictate_appliesPostProcessor() async {
         let fastPath = PaceDictationFastPath.shared
         var typedText: String?
-        fastPath.typeTextCallback = { text in
+        fastPath.typeTextCallback = { text, _ in
             typedText = text
             return true
         }
@@ -116,7 +116,7 @@ struct PaceDictationFastPathTests {
         fastPath.isEnabled = false
         defer { fastPath.isEnabled = originalEnabled }
 
-        fastPath.typeTextCallback = { _ in true }
+        fastPath.typeTextCallback = { _, _ in true }
         defer { fastPath.typeTextCallback = nil }
 
         let result = await fastPath.dictate(transcript: "hello world")
@@ -127,7 +127,7 @@ struct PaceDictationFastPathTests {
     func dictate_capitalizesFirstLetter() async {
         let fastPath = PaceDictationFastPath.shared
         var typedText: String?
-        fastPath.typeTextCallback = { text in
+        fastPath.typeTextCallback = { text, _ in
             typedText = text
             return true
         }
@@ -140,7 +140,7 @@ struct PaceDictationFastPathTests {
     @Test
     func dictateReturnsNilWhenInputWasNotPosted() async {
         let fastPath = PaceDictationFastPath.shared
-        fastPath.typeTextCallback = { _ in false }
+        fastPath.typeTextCallback = { _, _ in false }
         defer { fastPath.typeTextCallback = nil }
 
         let result = await fastPath.dictate(transcript: "hello world")
@@ -150,7 +150,7 @@ struct PaceDictationFastPathTests {
     @Test
     func dictate_emptyTranscriptReturnsNil() async {
         let fastPath = PaceDictationFastPath.shared
-        fastPath.typeTextCallback = { _ in true }
+        fastPath.typeTextCallback = { _, _ in true }
         defer { fastPath.typeTextCallback = nil }
 
         let result = await fastPath.dictate(transcript: "")

@@ -37,7 +37,7 @@ final class PaceDictationFastPath {
 
     /// Callback to type text into the focused app. Set by
     /// CompanionManager to `actionExecutor.typeText`.
-    var typeTextCallback: ((String) async -> Bool)?
+    var typeTextCallback: ((String, PaceDictationInsertionProbe?) async -> Bool)?
 
     /// Callback to run Apple FM cleanup. Set by CompanionManager.
     /// Returns the cleaned-up text, or nil if Apple FM isn't available.
@@ -83,8 +83,7 @@ final class PaceDictationFastPath {
 
         // Step 3: type the text directly into the focused field.
         PaceLatencyBudget.shared.mark(.toolExecStart)
-        insertionProbe?.begin()
-        let didPostText = await typeTextCallback(cleanedText)
+        let didPostText = await typeTextCallback(cleanedText, insertionProbe)
         insertionProbe?.finish(posted: didPostText, insertedUnits: cleanedText.utf16.count)
         PaceLatencyBudget.shared.mark(.toolExecComplete)
         guard didPostText else { return nil }

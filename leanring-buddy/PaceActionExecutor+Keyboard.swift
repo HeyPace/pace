@@ -19,7 +19,7 @@ extension PaceActionExecutor {
     // MARK: - Keyboard
 
     @discardableResult
-    func typeText(_ textToType: String) async -> Bool {
+    func typeText(_ textToType: String, insertionProbe: PaceDictationInsertionProbe? = nil) async -> Bool {
         print("⌨️  Type \(textToType.count) chars (enabled: \(actionsAreEnabled))")
         guard actionsAreEnabled, accessibilityPermissionCheck() else { return false }
 
@@ -28,6 +28,10 @@ extension PaceActionExecutor {
         // Each grapheme gets its own keyDown + keyUp pair.
         let targetProcessIdentifier = NSWorkspace.shared.frontmostApplication?.processIdentifier
         guard let targetProcessIdentifier, targetProcessIdentifier != ProcessInfo.processInfo.processIdentifier else {
+            return false
+        }
+        // Pin the destination before any Accessibility sampling. Never retarget on a focus change.
+        if let insertionProbe, !insertionProbe.beginIfStillFocused(target: targetProcessIdentifier) {
             return false
         }
         for unicodeCharacter in textToType {

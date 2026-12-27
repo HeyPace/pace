@@ -28,6 +28,13 @@ final class PaceDictationInsertionProbe {
         self.sample = sample
     }
 
+    func beginIfStillFocused(
+        target: pid_t, frontmost: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
+    ) -> Bool {
+        begin()
+        return frontmost() == target
+    }
+
     func begin() {
         auditDetail = nil
         before = !Task.isCancelled && permitted() ? sample() : nil
@@ -41,6 +48,21 @@ final class PaceDictationInsertionProbe {
         auditDetail =
             before.matches(after, insertedUnits: insertedUnits)
             ? "dictation_geometry_match" : "dictation_geometry_mismatch"
+    }
+
+    static func singleCaret(primary: Any, ranges: Any) -> Int? {
+        guard let array = ranges as? [Any], array.count == 1 else { return nil }
+        func location(_ raw: Any) -> Int? {
+            guard CFGetTypeID(raw as CFTypeRef) == AXValueGetTypeID() else { return nil }
+            let value = raw as! AXValue
+            var range = CFRange()
+            guard AXValueGetType(value) == .cfRange, AXValueGetValue(value, .cfRange, &range),
+                range.length == 0, range.location >= 0
+            else { return nil }
+            return range.location
+        }
+        guard let caret = location(primary), location(array[0]) == caret else { return nil }
+        return caret
     }
 
     private static func focusedCaret() -> Snapshot? {
@@ -70,19 +92,15 @@ final class PaceDictationInsertionProbe {
         else { return nil }
 
         // A single attempt, never poll or retry the keystrokes. Skip nonempty selections.
-        let keys = [kAXNumberOfCharactersAttribute, kAXSelectedTextRangeAttribute] as CFArray
+        let keys =
+            [kAXNumberOfCharactersAttribute, kAXSelectedTextRangeAttribute, kAXSelectedTextRangesAttribute] as CFArray
         var values: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(field, keys, [], &values) == .success,
-            let fields = values as? [Any], fields.count == 2, let length = fields[0] as? Int,
-            CFGetTypeID(fields[1] as CFTypeRef) == AXValueGetTypeID()
-        else { return nil }
-        let value = fields[1] as! AXValue
-        var range = CFRange()
-        guard AXValueGetType(value) == .cfRange, AXValueGetValue(value, .cfRange, &range),
-            range.length == 0, range.location >= 0, range.location <= length,
+            let fields = values as? [Any], fields.count == 3, let length = fields[0] as? Int,
+            let caret = singleCaret(primary: fields[1], ranges: fields[2]), caret <= length,
             NSWorkspace.shared.frontmostApplication?.processIdentifier == process,
             !IsSecureEventInputEnabled()
         else { return nil }
-        return Snapshot(field: field, length: length, caret: range.location)
+        return Snapshot(field: field, length: length, caret: caret)
     }
 }
