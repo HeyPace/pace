@@ -9,6 +9,7 @@ budget before tuning anything.
 Usage:
   python3 scripts/audit-summary.py                # all recorded history
   python3 scripts/audit-summary.py --last 60      # only the last 60 minutes
+  python3 scripts/audit-summary.py --dictation-posts  # 30 completed local dates, JSON only
 """
 
 import argparse
@@ -121,11 +122,51 @@ def render_turn_timeline(entries):
             print(f"   {outcome_marker} {entry.get('subsystem'):<10} {entry.get('operation','')[:22]:<22} {target:<36} {duration if duration is not None else '—':>6}ms  {entry.get('outcome')}")
 
 
+def dictation_posts():
+    """Only the direct dictate/type path records a completed OS post, not a field readback."""
+    end = datetime.now().date()
+    start = end - timedelta(days=30)
+    posted_dates = set()
+    posted = errors = 0
+    for entry in load_entries(datetime.combine(start, datetime.min.time()).astimezone()):
+        if entry.get("subsystem") != "action" or entry.get("operation") != "dictate":
+            continue
+        day = datetime.fromisoformat(entry["at"].replace("Z", "+00:00")).astimezone().date()
+        if not start <= day < end:
+            continue
+        if entry.get("outcome") == "posted":
+            posted += 1
+            posted_dates.add(day)
+        elif entry.get("outcome") == "error":
+            errors += 1
+    observed = posted + errors > 0
+    return {
+        "scope": "Retained direct dictation OS posts only. No destination field verification.",
+        "local_start": start.isoformat(),
+        "local_end_exclusive": end.isoformat(),
+        "receipts": posted + errors,
+        "posted": posted if observed else None,
+        "errors": errors if observed else None,
+        "dates_with_posts": len(posted_dates) if observed else None,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--last", type=int, metavar="MINUTES", help="only entries from the last N minutes")
     parser.add_argument("--turns", action="store_true", help="per-turn timeline view instead of subsystem rollup")
+    parser.add_argument("--dictation-posts", action="store_true",
+                        help="aggregate-only direct dictation receipts for the last 30 completed local dates")
     args = parser.parse_args()
+
+    if args.dictation_posts:
+        if args.turns or args.last is not None:
+            parser.error("--dictation-posts cannot be combined with --turns or --last")
+        try:
+            print(json.dumps(dictation_posts()))
+        except (OSError, UnicodeError, ValueError, OverflowError):
+            parser.error("Unable to read retained dictation receipts")
+        return
 
     cutoff = None
     if args.last:
