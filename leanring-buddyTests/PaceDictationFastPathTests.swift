@@ -72,7 +72,7 @@ struct PaceDictationFastPathTests {
     func dictate_callsTypeTextCallback() async {
         let fastPath = PaceDictationFastPath.shared
         var typedText: String?
-        fastPath.typeTextCallback = { text in
+        fastPath.typeTextCallback = { text, _ in
             typedText = text
             return true
         }
@@ -85,10 +85,32 @@ struct PaceDictationFastPathTests {
     }
 
     @Test
+    func observationNeverGatesOrRetriesPosting() async {
+        let fastPath = PaceDictationFastPath.shared
+        var posts: [String] = []
+        fastPath.typeTextCallback = { text, probe in
+            posts.append(text)
+            for character in text {
+                probe?.didPost(target: 42, units: String(character).utf16.count)
+                // No suspension. Even an observation that never gets scheduled cannot block the next key.
+                probe?.endInterval()
+            }
+            return true
+        }
+        defer { fastPath.typeTextCallback = nil }
+        let probe = PaceDictationInsertionProbe(permitted: { true }, sample: { _, _ in nil })
+        let result = await fastPath.dictate(transcript: "hello world", insertionProbe: probe)
+        #expect(result != nil)
+        #expect(posts.count == 1)
+        #expect(posts.first == result)
+        #expect(probe.auditDetail == nil)
+    }
+
+    @Test
     func dictate_appliesPostProcessor() async {
         let fastPath = PaceDictationFastPath.shared
         var typedText: String?
-        fastPath.typeTextCallback = { text in
+        fastPath.typeTextCallback = { text, _ in
             typedText = text
             return true
         }
@@ -116,7 +138,7 @@ struct PaceDictationFastPathTests {
         fastPath.isEnabled = false
         defer { fastPath.isEnabled = originalEnabled }
 
-        fastPath.typeTextCallback = { _ in true }
+        fastPath.typeTextCallback = { _, _ in true }
         defer { fastPath.typeTextCallback = nil }
 
         let result = await fastPath.dictate(transcript: "hello world")
@@ -127,7 +149,7 @@ struct PaceDictationFastPathTests {
     func dictate_capitalizesFirstLetter() async {
         let fastPath = PaceDictationFastPath.shared
         var typedText: String?
-        fastPath.typeTextCallback = { text in
+        fastPath.typeTextCallback = { text, _ in
             typedText = text
             return true
         }
@@ -140,7 +162,7 @@ struct PaceDictationFastPathTests {
     @Test
     func dictateReturnsNilWhenInputWasNotPosted() async {
         let fastPath = PaceDictationFastPath.shared
-        fastPath.typeTextCallback = { _ in false }
+        fastPath.typeTextCallback = { _, _ in false }
         defer { fastPath.typeTextCallback = nil }
 
         let result = await fastPath.dictate(transcript: "hello world")
@@ -150,7 +172,7 @@ struct PaceDictationFastPathTests {
     @Test
     func dictate_emptyTranscriptReturnsNil() async {
         let fastPath = PaceDictationFastPath.shared
-        fastPath.typeTextCallback = { _ in true }
+        fastPath.typeTextCallback = { _, _ in true }
         defer { fastPath.typeTextCallback = nil }
 
         let result = await fastPath.dictate(transcript: "")

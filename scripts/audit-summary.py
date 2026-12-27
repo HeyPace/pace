@@ -126,6 +126,8 @@ def dictation_posts():
     """Only the direct dictate/type path records a completed OS post, not a field readback."""
     end = datetime.now().date()
     start = end - timedelta(days=30)
+    matched_dates = set()
+    observed = matched = 0
     posted_dates = set()
     posted = errors = 0
     for entry in load_entries(datetime.combine(start, datetime.min.time()).astimezone()):
@@ -137,17 +139,25 @@ def dictation_posts():
         if entry.get("outcome") == "posted":
             posted += 1
             posted_dates.add(day)
+            if entry.get("detail") in ("dictation_suffix_geometry_match", "dictation_suffix_geometry_inconclusive"):
+                observed += 1
+                if entry["detail"] == "dictation_suffix_geometry_match":
+                    matched += 1
+                    matched_dates.add(day)
         elif entry.get("outcome") == "error":
             errors += 1
-    observed = posted + errors > 0
+    has_receipts = posted + errors > 0
     return {
-        "scope": "Retained direct dictation OS posts only. No destination field verification.",
+        "scope": "Retained direct dictation OS posts. Suffix checks compare length and caret deltas after the first grapheme, never text. Unmatched samples are inconclusive.",
         "local_start": start.isoformat(),
         "local_end_exclusive": end.isoformat(),
         "receipts": posted + errors,
-        "posted": posted if observed else None,
-        "errors": errors if observed else None,
-        "dates_with_posts": len(posted_dates) if observed else None,
+        "suffix_geometry_observations": observed,
+        "suffix_geometry_matches": matched if observed else None,
+        "dates_with_suffix_geometry_matches": len(matched_dates) if observed else None,
+        "posted": posted if has_receipts else None,
+        "errors": errors if has_receipts else None,
+        "dates_with_posts": len(posted_dates) if has_receipts else None,
     }
 
 
