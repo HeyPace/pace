@@ -1,5 +1,6 @@
 import ApplicationServices
 import Testing
+
 @testable import Pace
 
 @MainActor
@@ -21,10 +22,12 @@ struct PaceDictationInsertionProbeTests {
     @Test func permissionLossOrFailedPostNeverSamplesAgain() {
         var allowed = false
         var samples = 0
-        let probe = PaceDictationInsertionProbe(permitted: { allowed }) {
-            samples += 1
-            return Snapshot(field: AXUIElementCreateApplication(42), length: 10, caret: 2)
-        }
+        let probe = PaceDictationInsertionProbe(
+            permitted: { allowed },
+            sample: {
+                samples += 1
+                return Snapshot(field: AXUIElementCreateApplication(42), length: 10, caret: 2)
+            })
         probe.begin()
         probe.finish(posted: true, insertedUnits: 2)
         #expect(samples == 0)
@@ -46,9 +49,9 @@ struct PaceDictationInsertionProbeTests {
             Snapshot(field: field, length: 1, caret: 1),
             Snapshot(field: field, length: 3, caret: 3),
             Snapshot(field: field, length: 3, caret: 3),
-            Snapshot(field: field, length: 3, caret: 3)
+            Snapshot(field: field, length: 3, caret: 3),
         ]
-        let probe = PaceDictationInsertionProbe(permitted: { true }) { samples.removeFirst() }
+        let probe = PaceDictationInsertionProbe(permitted: { true }, sample: { samples.removeFirst() })
         probe.begin()
         probe.finish(posted: true, insertedUnits: 2)
         #expect(probe.auditDetail == "dictation_geometry_match")

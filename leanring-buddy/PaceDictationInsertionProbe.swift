@@ -38,7 +38,8 @@ final class PaceDictationInsertionProbe {
         guard posted, !Task.isCancelled, let before, permitted(), let after = sample(),
             before.field == after.field
         else { return }
-        auditDetail = before.matches(after, insertedUnits: insertedUnits)
+        auditDetail =
+            before.matches(after, insertedUnits: insertedUnits)
             ? "dictation_geometry_match" : "dictation_geometry_mismatch"
     }
 
