@@ -50,7 +50,9 @@ final class PaceDictationFastPath {
     /// Process a dictation transcript: clean it up and type it into
     /// the focused field. Returns the cleaned text that was typed
     /// (for UI display), or nil if the fast path was skipped.
-    func dictate(transcript: String, mode: String? = nil) async -> String? {
+    func dictate(
+        transcript: String, mode: String? = nil, insertionProbe: PaceDictationInsertionProbe? = nil
+    ) async -> String? {
         guard isEnabled else { return nil }
         guard let typeTextCallback else {
             print("📝 Dictation fast path: no typeText callback, skipping")
@@ -81,7 +83,9 @@ final class PaceDictationFastPath {
 
         // Step 3: type the text directly into the focused field.
         PaceLatencyBudget.shared.mark(.toolExecStart)
+        insertionProbe?.begin()
         let didPostText = await typeTextCallback(cleanedText)
+        insertionProbe?.finish(posted: didPostText, insertedUnits: cleanedText.utf16.count)
         PaceLatencyBudget.shared.mark(.toolExecComplete)
         guard didPostText else { return nil }
 

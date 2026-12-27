@@ -2500,13 +2500,21 @@ extension CompanionManager {
             currentResponseTask = Task { @MainActor [weak self] in
                 guard let self else { return }
                 let startedAt = ProcessInfo.processInfo.systemUptime
-                let result = await PaceDictationFastPath.shared.dictate(transcript: dictationText)
+                let probe = PaceDictationInsertionProbe { [weak self] in
+                    guard let self, self.useLocalVLMForScreenContext, self.actionExecutor.actionsAreEnabled
+                    else { return false }
+                    return self.actionExecutor.accessibilityPermissionCheck()
+                }
+                let result = await PaceDictationFastPath.shared.dictate(
+                    transcript: dictationText, insertionProbe: probe
+                )
                 guard !Task.isCancelled else { return }
                 PaceAPIAuditLog.shared.record(
                     subsystem: "action", operation: "dictate", target: "focused field",
                     durationMilliseconds: Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1000),
                     durationWasMeasured: true,
-                    outcome: result == nil ? "error" : "posted", outputCharacterCount: result?.count)
+                    outcome: result == nil ? "error" : "posted", outputCharacterCount: result?.count,
+                    detail: probe.auditDetail)
                 if let typedText = result {
                     self.recordConversationTurn(
                         userTranscript: transcript,

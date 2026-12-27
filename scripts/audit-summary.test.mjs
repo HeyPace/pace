@@ -52,7 +52,7 @@ test('counts only direct OS posts across retained generations and completed loca
     + receipt(-7, { outcome: 'cancelled' }) + receipt(-8, { at: 'invalid' }) + 'truncated');
   const result = read();
   assert.deepEqual(Object.keys(result).sort(),
-    ['dates_with_posts', 'errors', 'local_end_exclusive', 'local_start', 'posted', 'receipts', 'scope']);
+    ['dates_with_geometry_matches', 'dates_with_posts', 'errors', 'geometry_matches', 'geometry_observations', 'local_end_exclusive', 'local_start', 'posted', 'receipts', 'scope']);
   assert.deepEqual([result.receipts, result.posted, result.errors, result.dates_with_posts], [4, 3, 1, 2]);
 });
 
@@ -68,4 +68,18 @@ test('aggregate mode cannot emit private turn details or change its window', con
   writeFileSync(log, receipt());
   read('--turns');
   read('--last', '20');
+});
+
+test('only observed successful posts qualify for geometry counts', context => {
+  const { log, receipt, read } = fixture(context);
+  writeFileSync(log, receipt());
+  assert.equal(read().geometry_matches, null);
+  writeFileSync(log, receipt(-1, { detail: 'dictation_geometry_match' })
+    + receipt(-2, { detail: 'dictation_geometry_match' })
+    + receipt(-day - 1, { detail: 'dictation_geometry_mismatch' })
+    + receipt(-day - 2, { detail: 'dictation_geometry_match', outcome: 'error' })
+    + receipt(-day - 3, { detail: 'dictation_geometry_match', operation: 'type' }));
+  const result = read();
+  assert.deepEqual([result.posted, result.geometry_observations, result.geometry_matches,
+    result.dates_with_geometry_matches], [3, 3, 2, 1]);
 });
