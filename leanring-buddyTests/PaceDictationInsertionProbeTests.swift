@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Testing
 
@@ -44,7 +45,7 @@ struct PaceDictationInsertionProbeTests {
             probe.endInterval()
         }
         probe.finish(posted: true)
-        #expect(probe.auditDetail == "dictation_suffix_geometry_mismatch")
+        #expect(probe.auditDetail == "dictation_suffix_geometry_inconclusive")
         #expect(samples.isEmpty)
     }
 
@@ -113,5 +114,58 @@ struct PaceDictationInsertionProbeTests {
         #expect(PaceDictationInsertionProbe.singleCaret(primary: caret, ranges: [range(5)]) == nil)
         #expect(PaceDictationInsertionProbe.singleCaret(primary: caret, ranges: [range(3, 1)]) == nil)
         #expect(PaceDictationInsertionProbe.singleCaret(primary: caret, ranges: []) == nil)
+    }
+
+    @Test func keyboardPermissionsPreventPostsAndSampling() async {
+        for enabled in [false, true] {
+            let executor = PaceActionExecutor(
+                actionsAreEnabledOverride: enabled, accessibilityPermissionCheck: { false })
+            var samples = 0
+            let probe = PaceDictationInsertionProbe(
+                permitted: { false },
+                sample: { _, _ in
+                    samples += 1
+                    return nil
+                })
+            probe.prepare(totalUnits: 3)
+            let posted = await executor.typeText("a🦋", insertionProbe: probe)
+            probe.finish(posted: posted)
+            #expect(!posted)
+            #expect(samples == 0)
+            #expect(probe.pending == nil)
+            #expect(probe.auditDetail == nil)
+        }
+    }
+
+    @Test func ordinaryAppKitAreaHasNoSubroleAndSupportsSuffixMeasurement() async {
+        let editor = NSTextView(frame: NSRect(x: 0, y: 0, width: 240, height: 80))
+        #expect(editor.accessibilityRole() == .textArea)
+        #expect(editor.accessibilitySubrole() == nil)
+        var absent = AXError.attributeUnsupported
+        let noSubrole = AXValueCreate(.axError, &absent)!
+        #expect(PaceDictationInsertionProbe.allows(role: kAXTextAreaRole, subrole: noSubrole))
+        #expect(!PaceDictationInsertionProbe.allows(role: kAXTextFieldRole, subrole: noSubrole))
+        #expect(!PaceDictationInsertionProbe.allows(role: kAXTextFieldRole, subrole: kAXSecureTextFieldSubrole))
+        var failure = AXError.cannotComplete
+        #expect(!PaceDictationInsertionProbe.allows(role: kAXTextAreaRole, subrole: AXValueCreate(.axError, &failure)!))
+
+        let field = AXUIElementCreateApplication(42)
+        let probe = PaceDictationInsertionProbe(
+            permitted: { true },
+            sample: { _, _ in
+                let range = editor.accessibilitySelectedTextRange()
+                guard editor.accessibilitySelectedTextRanges()?.count == 1, range.length == 0 else { return nil }
+                return Snapshot(field: field, length: editor.accessibilityNumberOfCharacters(), caret: range.location)
+            })
+        let fixture = "ab🦋"
+        probe.prepare(totalUnits: fixture.utf16.count)
+        for character in fixture {
+            editor.insertText(String(character), replacementRange: editor.selectedRange())
+            probe.didPost(target: 42, units: String(character).utf16.count)
+            await probe.pending?.value
+            probe.endInterval()
+        }
+        probe.finish(posted: true)
+        #expect(probe.auditDetail == "dictation_suffix_geometry_match")
     }
 }

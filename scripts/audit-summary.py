@@ -139,7 +139,7 @@ def dictation_posts():
         if entry.get("outcome") == "posted":
             posted += 1
             posted_dates.add(day)
-            if entry.get("detail") in ("dictation_suffix_geometry_match", "dictation_suffix_geometry_mismatch"):
+            if entry.get("detail") in ("dictation_suffix_geometry_match", "dictation_suffix_geometry_inconclusive"):
                 observed += 1
                 if entry["detail"] == "dictation_suffix_geometry_match":
                     matched += 1
@@ -148,7 +148,7 @@ def dictation_posts():
             errors += 1
     has_receipts = posted + errors > 0
     return {
-        "scope": "Retained direct dictation OS posts. Suffix checks compare length and caret deltas after the first grapheme, never text.",
+        "scope": "Retained direct dictation OS posts. Suffix checks compare length and caret deltas after the first grapheme, never text. Unmatched samples are inconclusive.",
         "local_start": start.isoformat(),
         "local_end_exclusive": end.isoformat(),
         "receipts": posted + errors,

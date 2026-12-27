@@ -58,6 +58,8 @@ final class PaceDictationInsertionProbe {
         let previous = baseline
         let suffix = remaining
         pending = Task { @MainActor [weak self] in
+            // Give the target time to consume the boundary key without extending the keyboard's pause.
+            try? await Task.sleep(nanoseconds: 3_000_000)
             guard let self, !Task.isCancelled, self.permitted(),
                 let result = await self.sample(target, previous?.snapshot),
                 !Task.isCancelled, self.permitted()
@@ -66,7 +68,7 @@ final class PaceDictationInsertionProbe {
                 guard previous.snapshot.field == result.field else { return }
                 self.observation =
                     previous.snapshot.matches(result, insertedUnits: previous.suffix)
-                    ? "dictation_suffix_geometry_match" : "dictation_suffix_geometry_mismatch"
+                    ? "dictation_suffix_geometry_match" : "dictation_suffix_geometry_inconclusive"
             } else {
                 self.baseline = (target, result, suffix)
             }
@@ -127,14 +129,26 @@ final class PaceDictationInsertionProbe {
         return field
     }
 
+    nonisolated static func allows(role: String, subrole: Any) -> Bool {
+        guard role == kAXTextFieldRole || role == kAXTextAreaRole else { return false }
+        if let name = subrole as? String {
+            return name == kAXUnknownSubrole || name == kAXSearchFieldSubrole
+        }
+        // AppKit reports no subrole on ordinary NSTextView. Do not relax the text-field guard.
+        guard role == kAXTextAreaRole, CFGetTypeID(subrole as CFTypeRef) == AXValueGetTypeID() else { return false }
+        let value = subrole as! AXValue
+        var status = AXError.success
+        guard AXValueGetType(value) == .axError, AXValueGetValue(value, .axError, &status) else { return false }
+        return status == .attributeUnsupported || status == .noValue
+    }
+
     nonisolated private static func focusedCaret(_ field: AXUIElement, _ process: pid_t) -> Snapshot? {
         var roleValues: CFArray?
         let roleKeys = [kAXRoleAttribute, kAXSubroleAttribute] as CFArray
         guard AXUIElementSetMessagingTimeout(field, 0.015) == .success,
             AXUIElementCopyMultipleAttributeValues(field, roleKeys, [], &roleValues) == .success,
             let roles = roleValues as? [Any], roles.count == 2,
-            let role = roles[0] as? String, role == kAXTextFieldRole || role == kAXTextAreaRole,
-            let subrole = roles[1] as? String, subrole == kAXUnknownSubrole || subrole == kAXSearchFieldSubrole
+            let role = roles[0] as? String, allows(role: role, subrole: roles[1])
         else { return nil }
 
         // A single attempt, never poll or retry the keystrokes. Skip nonempty selections.

@@ -76,7 +76,7 @@ test('only observed successful posts qualify for suffix geometry counts', contex
   assert.equal(read().suffix_geometry_matches, null);
   writeFileSync(log, receipt(-1, { detail: 'dictation_suffix_geometry_match' })
     + receipt(-2, { detail: 'dictation_suffix_geometry_match' })
-    + receipt(-day - 1, { detail: 'dictation_suffix_geometry_mismatch' })
+    + receipt(-day - 1, { detail: 'dictation_suffix_geometry_inconclusive' })
     + receipt(-day - 2, { detail: 'dictation_suffix_geometry_match', outcome: 'error' })
     + receipt(-day - 3, { detail: 'dictation_suffix_geometry_match', operation: 'type' }));
   const result = read();
