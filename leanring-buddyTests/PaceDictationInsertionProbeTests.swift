@@ -19,85 +19,87 @@ struct PaceDictationInsertionProbeTests {
         #expect(!start.matches(start, insertedUnits: 0))
     }
 
-    @Test func permissionLossOrFailedPostNeverSamplesAgain() {
-        var allowed = false
-        var samples = 0
-        let probe = PaceDictationInsertionProbe(
-            permitted: { allowed },
-            focused: { _ in AXUIElementCreateApplication(42) },
-            sample: { _, _ in
-                samples += 1
-                return Snapshot(field: AXUIElementCreateApplication(42), length: 10, caret: 2)
-            })
-        #expect(probe.beginIfStillFocused(target: 42, frontmost: { 42 }))
-        probe.finish(posted: true, insertedUnits: 2)
-        #expect(samples == 0)
-        allowed = true
-        #expect(probe.beginIfStillFocused(target: 42, frontmost: { 42 }))
-        allowed = false
-        probe.finish(posted: true, insertedUnits: 2)
-        #expect(samples == 1)
-        allowed = true
-        #expect(probe.beginIfStillFocused(target: 42, frontmost: { 42 }))
-        probe.finish(posted: false, insertedUnits: 2)
-        #expect(samples == 2)
-        #expect(probe.auditDetail == nil)
-    }
-
-    @Test func onlyASingleFixedLabelLeavesAnObservedPair() {
+    @Test func observesOnlyTwoIntervalsAndExcludesFirstGrapheme() async {
         let field = AXUIElementCreateApplication(42)
         var samples = [
-            Snapshot(field: field, length: 1, caret: 1),
-            Snapshot(field: field, length: 3, caret: 3),
-            Snapshot(field: field, length: 3, caret: 3),
-            Snapshot(field: field, length: 3, caret: 3),
+            Snapshot(field: field, length: 2, caret: 2),
+            Snapshot(field: field, length: 5, caret: 5),
+            Snapshot(field: field, length: 5, caret: 5),
+            Snapshot(field: field, length: 5, caret: 5),
         ]
         let probe = PaceDictationInsertionProbe(
-            permitted: { true }, focused: { _ in field }, sample: { _, _ in samples.removeFirst() })
-        #expect(probe.beginIfStillFocused(target: 42, frontmost: { 42 }))
-        probe.finish(posted: true, insertedUnits: 2)
-        #expect(probe.auditDetail == "dictation_geometry_match")
-        #expect(probe.beginIfStillFocused(target: 42, frontmost: { 42 }))
-        probe.finish(posted: true, insertedUnits: 1)
-        #expect(probe.auditDetail == "dictation_geometry_mismatch")
+            permitted: { true }, sample: { _, _ in samples.removeFirst() })
+        probe.prepare(totalUnits: 5)
+        for units in [2, 1, 1, 1] {
+            probe.didPost(target: 42, units: units)
+            await probe.pending?.value
+            probe.endInterval()
+        }
+        probe.finish(posted: true)
+        #expect(probe.auditDetail == "dictation_suffix_geometry_match")
+        probe.prepare(totalUnits: 2)
+        for _ in 0..<2 {
+            probe.didPost(target: 42, units: 1)
+            await probe.pending?.value
+            probe.endInterval()
+        }
+        probe.finish(posted: true)
+        #expect(probe.auditDetail == "dictation_suffix_geometry_mismatch")
         #expect(samples.isEmpty)
     }
 
-    @Test func appSwitchDuringSamplingCancelsPosting() {
-        var front: pid_t = 42
+    @Test func singleGraphemeOrDisabledPermissionDoesNotSample() async {
+        var allowed = true
+        var samples = 0
         let probe = PaceDictationInsertionProbe(
-            permitted: { true },
-            focused: { _ in AXUIElementCreateApplication(42) },
+            permitted: { allowed },
             sample: { _, _ in
-                front = 43
+                samples += 1
                 return nil
             })
-        #expect(!probe.beginIfStillFocused(target: front, frontmost: { front }))
-        #expect(probe.beginIfStillFocused(target: 43, frontmost: { front }))
+        for units in [[2], [1, 1]] {
+            probe.prepare(totalUnits: 2)
+            for count in units {
+                probe.didPost(target: 42, units: count)
+                await probe.pending?.value
+                probe.endInterval()
+            }
+            probe.finish(posted: true)
+            #expect(probe.auditDetail == nil)
+            allowed = false
+        }
+        #expect(samples == 0)
     }
 
-    @Test func changedFieldCannotReceivePostsOrGeometryReads() {
-        let first = AXUIElementCreateApplication(42)
-        let other = AXUIElementCreateApplication(43)
-        var focus = first
-        var sampled: [AXUIElement] = []
-        let probe = PaceDictationInsertionProbe(
-            permitted: { true },
-            focused: { _ in focus },
-            sample: { field, _ in
-                sampled.append(field)
-                if sampled.count == 1 { focus = other }
-                return Snapshot(field: field, length: 5, caret: 2)
-            })
-        #expect(!probe.beginIfStillFocused(target: 42, frontmost: { 43 }))
-        #expect(sampled.isEmpty)
-        #expect(!probe.beginIfStillFocused(target: 42, frontmost: { 42 }))
-        focus = first
-        #expect(probe.beginIfStillFocused(target: 42, frontmost: { 42 }))
-        focus = other
-        probe.finish(posted: true, insertedUnits: 2)
-        #expect(probe.auditDetail == nil)
-        #expect(sampled == [first, first])
+    @Test func timeoutRevocationAndUnstableDestinationsStayUnknown() async {
+        let field = AXUIElementCreateApplication(42)
+        let replacement = AXUIElementCreateApplication(43)
+        for scenario in ["late", "timeout", "revoked", "changedField", "changedApp", "failed"] {
+            var allowed = true
+            var samples = 0
+            let probe = PaceDictationInsertionProbe(
+                permitted: { allowed },
+                sample: { _, initial in
+                    samples += 1
+                    if initial != nil && scenario == "timeout" { return nil }
+                    let destination = initial != nil && scenario == "changedField" ? replacement : field
+                    return Snapshot(field: destination, length: samples, caret: samples)
+                })
+            probe.prepare(totalUnits: 2)
+            probe.didPost(target: 42, units: 1)
+            let baseline = probe.pending
+            if scenario == "late" { probe.endInterval() }
+            await baseline?.value
+            probe.endInterval()
+            if scenario == "revoked" { allowed = false }
+            probe.didPost(target: scenario == "changedApp" ? 43 : 42, units: 1)
+            await probe.pending?.value
+            probe.endInterval()
+            probe.finish(posted: scenario != "failed")
+            #expect(probe.auditDetail == nil)
+            if scenario == "late" { #expect(samples == 0) }
+            if scenario == "changedApp" || scenario == "revoked" { #expect(samples == 1) }
+        }
     }
 
     @Test func requireOneConsistentCollapsedSelection() {

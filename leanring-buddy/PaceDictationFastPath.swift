@@ -83,8 +83,9 @@ final class PaceDictationFastPath {
 
         // Step 3: type the text directly into the focused field.
         PaceLatencyBudget.shared.mark(.toolExecStart)
+        insertionProbe?.prepare(totalUnits: cleanedText.utf16.count)
         let didPostText = await typeTextCallback(cleanedText, insertionProbe)
-        insertionProbe?.finish(posted: didPostText, insertedUnits: cleanedText.utf16.count)
+        insertionProbe?.finish(posted: didPostText)
         PaceLatencyBudget.shared.mark(.toolExecComplete)
         guard didPostText else { return nil }
 

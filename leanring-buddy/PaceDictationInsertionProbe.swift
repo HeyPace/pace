@@ -5,7 +5,8 @@ import Carbon.HIToolbox
 /// One direct dictation only. No field value, selected text, app identity, or coordinates enter the audit.
 @MainActor
 final class PaceDictationInsertionProbe {
-    struct Snapshot {
+    // Immutable AX identity crosses executors for equality checks only.
+    nonisolated struct Snapshot: @unchecked Sendable {
         let field: AXUIElement
         let length: Int
         let caret: Int
@@ -19,46 +20,80 @@ final class PaceDictationInsertionProbe {
     }
 
     private let permitted: () -> Bool
-    private let focused: @MainActor (pid_t) -> AXUIElement?
-    private let sample: @MainActor (AXUIElement, pid_t) -> Snapshot?
-    private var before: (target: pid_t, snapshot: Snapshot)?
+    private let sample: @MainActor (pid_t, Snapshot?) async -> Snapshot?
+    private var baseline: (target: pid_t, snapshot: Snapshot, suffix: Int)?
+    private var remaining = 0
+    private var first = false
+    private var observation: String?
+    private(set) var pending: Task<Void, Never>?
     private(set) var auditDetail: String?
 
     init(
         permitted: @escaping () -> Bool,
-        focused: @escaping @MainActor (pid_t) -> AXUIElement? = focusedField,
-        sample: @escaping @MainActor (AXUIElement, pid_t) -> Snapshot? = focusedCaret
+        sample: @escaping @MainActor (pid_t, Snapshot?) async -> Snapshot? = { await capture($0, matching: $1) }
     ) {
         self.permitted = permitted
-        self.focused = focused
         self.sample = sample
     }
 
-    func beginIfStillFocused(
-        target: pid_t, frontmost: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
-    ) -> Bool {
+    func prepare(totalUnits: Int) {
+        endInterval()
+        remaining = totalUnits
+        first = true
+        baseline = nil
+        observation = nil
         auditDetail = nil
-        before = nil
-        guard !Task.isCancelled, frontmost() == target else { return false }
-        guard permitted(), let field = focused(target) else { return frontmost() == target }
-        let snapshot = sample(field, target)
-        guard !Task.isCancelled, permitted(), focused(target) == field, frontmost() == target else { return false }
-        if let snapshot { before = (target, snapshot) }
-        return true
     }
 
-    func finish(posted: Bool, insertedUnits: Int) {
-        defer { before = nil }
-        guard posted, !Task.isCancelled, let before, permitted(),
-            focused(before.target) == before.snapshot.field,
-            let after = sample(before.snapshot.field, before.target)
+    /// Observe only during the existing inter-key pauses, after the first and last posts.
+    /// No baseline exists for the first grapheme. A match only corroborates the suffix.
+    func didPost(target: pid_t, units: Int) {
+        guard units > 0, units <= remaining else { return }
+        remaining -= units
+        let isFirst = first
+        first = false
+        guard !Task.isCancelled, isFirst ? remaining > 0 : remaining == 0,
+            isFirst || baseline?.target == target
         else { return }
-        auditDetail =
-            before.snapshot.matches(after, insertedUnits: insertedUnits)
-            ? "dictation_geometry_match" : "dictation_geometry_mismatch"
+        let previous = baseline
+        let suffix = remaining
+        pending = Task { @MainActor [weak self] in
+            guard let self, !Task.isCancelled, self.permitted(),
+                let result = await self.sample(target, previous?.snapshot),
+                !Task.isCancelled, self.permitted()
+            else { return }
+            if let previous {
+                guard previous.snapshot.field == result.field else { return }
+                self.observation =
+                    previous.snapshot.matches(result, insertedUnits: previous.suffix)
+                    ? "dictation_suffix_geometry_match" : "dictation_suffix_geometry_mismatch"
+            } else {
+                self.baseline = (target, result, suffix)
+            }
+        }
     }
 
-    static func singleCaret(primary: Any, ranges: Any) -> Int? {
+    func endInterval() {
+        pending?.cancel()
+        pending = nil
+    }
+
+    func finish(posted: Bool) {
+        endInterval()
+        defer { baseline = nil }
+        guard posted, !Task.isCancelled, remaining == 0, let observation, permitted() else { return }
+        auditDetail = observation
+    }
+
+    @concurrent private static func capture(_ target: pid_t, matching initial: Snapshot?) async -> Snapshot? {
+        guard !Task.isCancelled, let field = focusedField(target),
+            initial == nil || initial?.field == field, !Task.isCancelled,
+            let result = focusedCaret(field, target), !Task.isCancelled, focusedField(target) == field
+        else { return nil }
+        return result
+    }
+
+    nonisolated static func singleCaret(primary: Any, ranges: Any) -> Int? {
         guard let array = ranges as? [Any], array.count == 1 else { return nil }
         func location(_ raw: Any) -> Int? {
             guard CFGetTypeID(raw as CFTypeRef) == AXValueGetTypeID() else { return nil }
@@ -73,7 +108,7 @@ final class PaceDictationInsertionProbe {
         return caret
     }
 
-    private static func focusedField(_ process: pid_t) -> AXUIElement? {
+    nonisolated private static func focusedField(_ process: pid_t) -> AXUIElement? {
         guard !IsSecureEventInputEnabled(), AXIsProcessTrusted(),
             PaceScreenWatchSessionSnapshot.current().allowsScreenWatch,
             let app = NSWorkspace.shared.frontmostApplication,
@@ -92,7 +127,7 @@ final class PaceDictationInsertionProbe {
         return field
     }
 
-    private static func focusedCaret(_ field: AXUIElement, _ process: pid_t) -> Snapshot? {
+    nonisolated private static func focusedCaret(_ field: AXUIElement, _ process: pid_t) -> Snapshot? {
         var roleValues: CFArray?
         let roleKeys = [kAXRoleAttribute, kAXSubroleAttribute] as CFArray
         guard AXUIElementSetMessagingTimeout(field, 0.015) == .success,
@@ -106,7 +141,8 @@ final class PaceDictationInsertionProbe {
         let keys =
             [kAXNumberOfCharactersAttribute, kAXSelectedTextRangeAttribute, kAXSelectedTextRangesAttribute] as CFArray
         var values: CFArray?
-        guard AXUIElementCopyMultipleAttributeValues(field, keys, [], &values) == .success,
+        guard !Task.isCancelled, !IsSecureEventInputEnabled(),
+            AXUIElementCopyMultipleAttributeValues(field, keys, [], &values) == .success,
             let fields = values as? [Any], fields.count == 3, let length = fields[0] as? Int,
             let caret = singleCaret(primary: fields[1], ranges: fields[2]), caret <= length,
             NSWorkspace.shared.frontmostApplication?.processIdentifier == process,

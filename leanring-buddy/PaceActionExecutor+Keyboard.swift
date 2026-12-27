@@ -30,10 +30,6 @@ extension PaceActionExecutor {
         guard let targetProcessIdentifier, targetProcessIdentifier != ProcessInfo.processInfo.processIdentifier else {
             return false
         }
-        // Pin the destination before any Accessibility sampling. Never retarget on a focus change.
-        if let insertionProbe, !insertionProbe.beginIfStillFocused(target: targetProcessIdentifier) {
-            return false
-        }
         for unicodeCharacter in textToType {
             guard !Task.isCancelled,
                 NSWorkspace.shared.frontmostApplication?.processIdentifier == targetProcessIdentifier
@@ -49,7 +45,10 @@ extension PaceActionExecutor {
             keyUpEvent.keyboardSetUnicodeString(stringLength: utf16Units.count, unicodeString: utf16Units)
             keyUpEvent.post(tap: .cghidEventTap)
 
+            // The observer never gates, retries or redirects a keystroke.
+            insertionProbe?.didPost(target: targetProcessIdentifier, units: utf16Units.count)
             try? await Task.sleep(nanoseconds: 8_000_000) // 8ms between chars feels natural
+            insertionProbe?.endInterval()
         }
         return true
     }

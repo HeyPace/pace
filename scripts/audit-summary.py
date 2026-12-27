@@ -139,22 +139,22 @@ def dictation_posts():
         if entry.get("outcome") == "posted":
             posted += 1
             posted_dates.add(day)
-            if entry.get("detail") in ("dictation_geometry_match", "dictation_geometry_mismatch"):
+            if entry.get("detail") in ("dictation_suffix_geometry_match", "dictation_suffix_geometry_mismatch"):
                 observed += 1
-                if entry["detail"] == "dictation_geometry_match":
+                if entry["detail"] == "dictation_suffix_geometry_match":
                     matched += 1
                     matched_dates.add(day)
         elif entry.get("outcome") == "error":
             errors += 1
     has_receipts = posted + errors > 0
     return {
-        "scope": "Retained direct dictation OS posts. Geometry checks compare field length and caret deltas, never text.",
+        "scope": "Retained direct dictation OS posts. Suffix checks compare length and caret deltas after the first grapheme, never text.",
         "local_start": start.isoformat(),
         "local_end_exclusive": end.isoformat(),
         "receipts": posted + errors,
-        "geometry_observations": observed,
-        "geometry_matches": matched if observed else None,
-        "dates_with_geometry_matches": len(matched_dates) if observed else None,
+        "suffix_geometry_observations": observed,
+        "suffix_geometry_matches": matched if observed else None,
+        "dates_with_suffix_geometry_matches": len(matched_dates) if observed else None,
         "posted": posted if has_receipts else None,
         "errors": errors if has_receipts else None,
         "dates_with_posts": len(posted_dates) if has_receipts else None,
